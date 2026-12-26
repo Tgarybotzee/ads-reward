@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Earn free credits every day with a bright, fast, offline-safe Telegram Mini App.">
+  <meta name="theme-color" content="#FFFBF5">
+  <title>Daily Boost • Earn Free Credits</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2310B981'/%3E%3Cpath d='M32 14l4.8 10.2L48 25.8l-8.1 7.9 1.9 11.1L32 39.6l-9.8 5.2 1.9-11.1-8.1-7.9 11.2-1.6z' fill='%23FEF3C7'/%3E%3C/svg%3E">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #FFFBF5;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
+      --ink: #1E293B;
+      --ink-secondary: #475569;
+      --muted: #64748B;
+      --border: rgba(30, 41, 59, 0.07);
+
+      --emerald: #10B981;
+      --emerald-deep: #059669;
+      --emerald-soft: #ECFDF5;
+      --emerald-text: #047857;
+
+      --amber: #F59E0B;
+      --amber-deep: #D97706;
+      --amber-soft: #FEF3C7;
+      --amber-text: #B45309;
+
+      --sky: #0EA5E9;
+      --sky-soft: #E0F2FE;
+      --sky-text: #0369A1;
+
+      --rose-soft: #FFF1F2;
+      --rose-text: #BE123C;
+
+      --shadow-card: 0 16px 40px -20px rgba(24, 39, 75, 0.14), 0 3px 10px rgba(24, 39, 75, 0.04);
+      --shadow-btn: 0 14px 28px -10px rgba(16, 185, 129, 0.52);
+      --radius-xl: 26px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+    }
+
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(880px 520px at 8% -6%, #FFE8CC 0%, transparent 56%),
+        radial-gradient(760px 520px at 96% 4%, #DCFCE7 0%, transparent 54%),
+        radial-gradient(640px 440px at 50% 108%, #E0F2FE 0%, transparent 56%),
+        var(--bg);
+      padding: calc(16px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      overflow-x: hidden;
+    }
+
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 2px 2px;
+    }
+
+    .greeting h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+
+    .greeting p {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .sync-pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      border-radius: 999px;
+      padding: 7px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--emerald-text);
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px -6px rgba(24, 39, 75, 0.14);
+      transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease;
+    }
+
+    .sync-pill:active { transform: scale(0.96); }
+
+    .sync-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      flex-shrink: 0;
+    }
+
+    .sync-pill.syncing {
+      color: var(--sky-text);
+    }
+    .sync-pill.syncing .sync-dot {
+      background: var(--sky);
+      animation: pulse 1.1s ease-in-out infinite;
+    }
+
+    .sync-pill.offline {
+      color: var(--amber-text);
+      background: #FFFBEB;
+      border-color: #FDE68A;
+    }
+    .sync-pill.offline .sync-dot {
+      background: var(--amber);
+    }
+
+    .sync-pill.preview {
+      color: var(--sky-text);
+      background: #F0F9FF;
+      border-color: #BAE6FD;
+    }
+    .sync-pill.preview .sync-dot {
+      background: var(--sky);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.65); opacity: 0.45; }
+    }
+
+    /* ── Offline / Reassurance Banner ── */
+    .notice {
+      display: none;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 13px 14px;
+      border-radius: var(--radius-lg);
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #92400E;
+      font-size: 13px;
+      line-height: 1.45;
+      box-shadow: 0 8px 22px -14px rgba(217, 119, 6, 0.35);
+      animation: slideDown 0.25s ease;
+    }
+
+    .notice.show { display: flex; }
+
+    .notice.success {
+      background: var(--emerald-soft);
+      border-color: #A7F3D0;
+      color: var(--emerald-text);
+      box-shadow: 0 8px 22px -14px rgba(16, 185, 129, 0.35);
+    }
+
+    .notice-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.16);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .notice.success .notice-icon {
+      background: rgba(16, 185, 129, 0.16);
+    }
+
+    .notice-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .notice-body strong {
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+
+    .notice-action {
+      appearance: none;
+      border: none;
+      background: rgba(217, 119, 6, 0.14);
+      color: #92400E;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      align-self: center;
+    }
+
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Surface Card ── */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-xl);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--border);
+    }
+
+    /* ── Hero Balance Card ── */
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(280px 180px at 105% -10%, rgba(254, 243, 199, 0.9) 0%, transparent 70%),
+        radial-gradient(240px 160px at -10% 115%, rgba(236, 253, 245, 0.95) 0%, transparent 68%),
+        #FFFFFF;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .balance-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .balance-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .balance-value {
+      font-size: 46px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .balance-value.bump {
+      transform: scale(1.1);
+      color: var(--emerald-deep);
+    }
+
+    .balance-unit {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .trophy-badge {
+      width: 52px;
+      height: 52px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #FEF3C7, #FDE68A);
+      color: #B45309;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 22px -12px rgba(245, 158, 11, 0.65);
+      flex-shrink: 0;
+    }
+
+    .stats-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .mini-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .mini-chip.streak {
+      background: var(--amber-soft);
+      color: var(--amber-text);
+      border-color: rgba(245, 158, 11, 0.2);
+    }
+
+    .mini-chip.saved {
+      background: var(--sky-soft);
+      color: var(--sky-text);
+      border-color: rgba(14, 165, 233, 0.16);
+    }
+
+    /* ── Daily Milestone Bar ── */
+    .goal-section {
+      margin-top: 20px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(30, 41, 59, 0.06);
+    }
+
+    .goal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+
+    .goal-title {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .goal-count {
+      font-weight: 800;
+      color: var(--emerald-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .milestones {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .step-node {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .step-dot {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #E2E8F0;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.35s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .step-dot.filled {
+      background: linear-gradient(90deg, #10B981, #34D399);
+      box-shadow: 0 4px 10px -4px rgba(16, 185, 129, 0.55);
+    }
+
+    .step-dot.goal-hit {
+      background: linear-gradient(90deg, #F59E0B, #FBBF24);
+      box-shadow: 0 4px 10px -4px rgba(245, 158, 11, 0.55);
+    }
+
+    .step-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #94A3B8;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .step-node.active .step-label {
+      color: var(--emerald-text);
+    }
+
+    .goal-cheer {
+      margin: 12px 0 0;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* ── Pending Reward Recovery Card ── */
+    .recovery-card {
+      display: none;
+      background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+      border: 1px solid #FDE68A;
+      border-radius: var(--radius-xl);
+      padding: 18px;
+      box-shadow: 0 12px 28px -18px rgba(217, 119, 6, 0.45);
+      animation: slideDown 0.25s ease;
+    }
+
+    .recovery-card.show { display: block; }
+
+    .recovery-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .recovery-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #92400E;
+    }
+
+    .recovery-timer {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #B45309;
+      background: rgba(255, 255, 255, 0.72);
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .recovery-desc {
+      margin: 0 0 14px;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #92400E;
+    }
+
+    .recovery-actions {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+    }
+
+    /* ── Action Card ── */
+    .action-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .cta-btn {
+      width: 100%;
+      appearance: none;
+      border: none;
+      border-radius: 18px;
+      padding: 17px 20px;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: #FFFFFF;
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      box-shadow: var(--shadow-btn);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.14s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .cta-btn::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        110deg,
+        transparent 25%,
+        rgba(255, 255, 255, 0.24) 48%,
+        transparent 70%
+      );
+      transform: translateX(-100%);
+      animation: shimmer 3.8s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      0%, 60% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .cta-btn:active {
+      transform: scale(0.98);
+      box-shadow: 0 8px 18px -8px rgba(16, 185, 129, 0.5);
+    }
+
+    .cta-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.72;
+      box-shadow: none;
+    }
+
+    .cta-btn:disabled::after {
+      display: none;
+    }
+
+    .cta-btn.goal-done {
+      background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+      box-shadow: 0 12px 24px -10px rgba(245, 158, 11, 0.45);
+      opacity: 1;
+    }
+
+    .cta-btn.queued {
+      background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%);
+      box-shadow: 0 12px 24px -10px rgba(14, 165, 233, 0.45);
+    }
+
+    .btn-sm {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 13px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.15s ease;
+    }
+    .btn-sm:active { transform: scale(0.96); }
+
+    .btn-amber {
+      background: #D97706;
+      color: #FFFFFF;
+    }
+
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.85);
+      color: #92400E;
+      border: 1px solid rgba(217, 119, 6, 0.22);
+    }
+
+    .action-meta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .inline-feedback {
+      display: none;
+      padding: 11px 14px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.4;
+      text-align: center;
+    }
+
+    .inline-feedback.show { display: block; animation: slideDown 0.22s ease; }
+    .inline-feedback.ok { background: var(--emerald-soft); color: var(--emerald-text); }
+    .inline-feedback.warn { background: var(--amber-soft); color: var(--amber-text); }
+    .inline-feedback.err { background: var(--rose-soft); color: var(--rose-text); }
+
+    /* ── Activity / How It Works ── */
+    .section-title {
+      margin: 0 0 14px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .section-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94A3B8;
+    }
+
+    .journey {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .journey-step {
+      text-align: center;
+      padding: 12px 8px;
+      border-radius: 16px;
+      background: var(--surface-soft);
+      border: 1px solid rgba(30, 41, 59, 0.04);
+    }
+
+    .journey-num {
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 8px;
+      border-radius: 10px;
+      background: var(--emerald-soft);
+      color: var(--emerald-text);
+      font-size: 12.5px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .journey-step strong {
+      display: block;
+      font-size: 12.5px;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .journey-step span {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .activity-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .activity-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      font-size: 13px;
+    }
+
+    .activity-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .activity-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--emerald-soft);
+      color: var(--emerald-text);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    .activity-title {
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .activity-time {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .activity-amount {
+      font-weight: 800;
+      color: var(--emerald-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Footer ── */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 6px;
+      font-size: 11.5px;
+      color: #94A3B8;
+      font-weight: 600;
+    }
+
+    .footer-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .spinner {
+      width: 17px;
+      height: 17px;
+      border: 2.5px solid rgba(255, 255, 255, 0.38);
+      border-top-color: #FFFFFF;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @media (max-width: 360px) {
+      .balance-value { font-size: 40px; }
+      .recovery-actions { grid-template-columns: 1fr 1fr; }
+      .recovery-actions .btn-amber { grid-column: 1 / -1; }
+      .journey { gap: 7px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <main class="app">
+    <!-- Greeting & Live Sync Pill -->
+    <header class="header">
+      <div class="greeting">
+        <h1 id="greetingTitle">Hello, friend!</h1>
+        <p id="greetingSubtitle">Small daily boosts add up fast.</p>
+      </div>
+      <button class="sync-pill syncing" id="syncPill" type="button" title="Tap to refresh &amp; sync your score">
+        <span class="sync-dot" aria-hidden="true"></span>
+        <span id="syncText">Syncing</span>
+      </button>
+    </header>
+
+    <!-- Offline / Reconnect / Celebration Banner -->
+    <section class="notice" id="noticeBanner" role="status" aria-live="polite">
+      <div class="notice-icon" id="noticeIcon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+          <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+          <line x1="12" y1="20" x2="12.01" y2="20" />
+        </svg>
+      </div>
+      <div class="notice-body">
+        <strong id="noticeTitle">Connection paused</strong>
+        <span id="noticeDesc">Your score is safely saved on this device and will sync automatically.</span>
+      </div>
+      <button class="notice-action" id="noticeActionBtn" type="button">Retry</button>
+    </section>
+
+    <!-- Hero Score & Daily Goal Card -->
+    <section class="card hero-card" aria-label="Credit balance and daily progress">
+      <div class="hero-top">
+        <div>
+          <div class="balance-label">Your Credit Score</div>
+          <div class="balance-row">
+            <span class="balance-value" id="balanceValue">0</span>
+            <span class="balance-unit" id="balanceUnit">credits</span>
+          </div>
+        </div>
+        <div class="trophy-badge" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l7.1-1.01L12 2z"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="stats-strip">
+        <span class="mini-chip streak" id="streakChip">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2c.7 3.2-1.2 4.8-2.4 6.5C8.5 10 8 11.4 8 13a4 4 0 0 0 8 0c0-2.5-1.5-4.3-2-6.2 2.9 1.6 5 4.5 5 7.7A7 7 0 0 1 5 14.5C5 9.2 8.2 5.4 12 2z"/>
+          </svg>
+          <span id="streakText">Start your streak</span>
+        </span>
+        <span class="mini-chip" id="lifetimeChip">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+            <polyline points="22 4 12 14.01 9 11.01"/>
+          </svg>
+          <span id="lifetimeText">0 total earned</span>
+        </span>
+        <span class="mini-chip saved" id="savedChip" title="Protected in device storage and Telegram Cloud">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <span>Score saved</span>
+        </span>
+      </div>
+
+      <div class="goal-section">
+        <div class="goal-head">
+          <span class="goal-title">Today's Goal</span>
+          <span class="goal-count" id="progressText">0 / 5</span>
+        </div>
+        <div class="milestones" id="milestones" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+          <!-- Populated dynamically -->
+        </div>
+        <p class="goal-cheer" id="goalCheer">Unlock your first free credit whenever you're ready!</p>
+      </div>
+    </section>
+
+    <!-- Recoverable Pending Reward Card (survives internet drops & reloads) -->
+    <section class="recovery-card" id="recoveryCard" aria-live="polite">
+      <div class="recovery-head">
+        <span class="recovery-title">Saved Reward Waiting!</span>
+        <span class="recovery-timer" id="recoveryTimer">59m left</span>
+      </div>
+      <p class="recovery-desc">
+        Looks like you started a boost earlier. Re-open it below so you don't miss your +1 credit!
+      </p>
+      <div class="recovery-actions">
+        <button class="btn-sm btn-amber" id="resumeBtn" type="button">Open Saved Link</button>
+        <button class="btn-sm btn-ghost" id="copyPendingBtn" type="button">Copy</button>
+        <button class="btn-sm btn-ghost" id="dismissPendingBtn" type="button" aria-label="Dismiss saved reward">Dismiss</button>
+      </div>
+    </section>
+
+    <!-- Primary Action Card -->
+    <section class="card action-card">
+      <button class="cta-btn" id="unlockBtn" type="button">
+        <svg id="unlockIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="20 12 20 22 4 22 4 12"/>
+          <rect x="2" y="7" width="20" height="5" rx="1"/>
+          <line x1="12" y1="22" x2="12" y2="7"/>
+          <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/>
+          <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>
+        </svg>
+        <span id="unlockText">Unlock +1 Free Credit</span>
+      </button>
+
+      <div class="action-meta" id="actionMeta">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <span id="actionMetaText">Quick 5s visit • Up to 5 credits every 24h</span>
+      </div>
+
+      <div class="inline-feedback" id="feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- How It Works / Recent Rewards -->
+    <section class="card" id="journeyCard">
+      <h2 class="section-title">
+        <span id="sectionTitleText">How it works</span>
+        <span class="section-sub" id="sectionSubText">Super simple</span>
+      </h2>
+
+      <div id="journeySteps" class="journey">
+        <div class="journey-step">
+          <div class="journey-num">1</div>
+          <strong>Tap Unlock</strong>
+          <span>Get your private link</span>
+        </div>
+        <div class="journey-step">
+          <div class="journey-num">2</div>
+          <strong>5s Boost</strong>
+          <span>Saved if signal drops</span>
+        </div>
+        <div class="journey-step">
+          <div class="journey-num">3</div>
+          <strong>+1 Credit</strong>
+          <span>Auto-sent to your bot</span>
+        </div>
+      </div>
+
+      <div id="activityList" class="activity-list" style="display: none;"></div>
+    </section>
+
+    <!-- Calm Footer -->
+    <footer class="footer">
+      <span id="lastSyncLabel">Ready to sync</span>
+      <span class="footer-right">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span id="storageBadge">Auto-saved locally</span>
+      </span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      const hasLiveTelegram = Boolean(tg && tg.initData && tg.initData.length > 0);
+      const user = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+      const userId = user && user.id ? String(user.id) : "preview_user";
+      const firstName = (user && user.first_name) ? String(user.first_name).trim() : "";
+
+      if (tg) {
+        try {
+          tg.ready();
+          tg.expand();
+          tg.setHeaderColor("#FFFBF5");
+          tg.setBackgroundColor("#FFFBF5");
+        } catch (e) {}
+      }
+
+      const STORAGE_KEY = "daily_boost_score_v2_" + userId;
+      const CLOUD_KEY = "daily_boost_score_v2";
+      const DEFAULT_MAX = 5;
+
+      // ── DOM Refs ──
+      const el = {
+        greetingTitle: document.getElementById("greetingTitle"),
+        greetingSubtitle: document.getElementById("greetingSubtitle"),
+        syncPill: document.getElementById("syncPill"),
+        syncText: document.getElementById("syncText"),
+        noticeBanner: document.getElementById("noticeBanner"),
+        noticeTitle: document.getElementById("noticeTitle"),
+        noticeDesc: document.getElementById("noticeDesc"),
+        noticeActionBtn: document.getElementById("noticeActionBtn"),
+        balanceValue: document.getElementById("balanceValue"),
+        balanceUnit: document.getElementById("balanceUnit"),
+        streakText: document.getElementById("streakText"),
+        lifetimeText: document.getElementById("lifetimeText"),
+        progressText: document.getElementById("progressText"),
+        milestones: document.getElementById("milestones"),
+        goalCheer: document.getElementById("goalCheer"),
+        recoveryCard: document.getElementById("recoveryCard"),
+        recoveryTimer: document.getElementById("recoveryTimer"),
+        resumeBtn: document.getElementById("resumeBtn"),
+        copyPendingBtn: document.getElementById("copyPendingBtn"),
+        dismissPendingBtn: document.getElementById("dismissPendingBtn"),
+        unlockBtn: document.getElementById("unlockBtn"),
+        unlockText: document.getElementById("unlockText"),
+        actionMetaText: document.getElementById("actionMetaText"),
+        feedback: document.getElementById("feedback"),
+        sectionTitleText: document.getElementById("sectionTitleText"),
+        sectionSubText: document.getElementById("sectionSubText"),
+        journeySteps: document.getElementById("journeySteps"),
+        activityList: document.getElementById("activityList"),
+        lastSyncLabel: document.getElementById("lastSyncLabel"),
+        storageBadge: document.getElementById("storageBadge"),
+        canvas: document.getElementById("confettiCanvas"),
+      };
+
+      // ── App State (hydrated immediately from localStorage so offline loads show saved score!) ──
+      const defaultState = {
+        balance: 0,
+        todayCount: 0,
+        maxCredits: DEFAULT_MAX,
+        windowHours: 24,
+        nextResetAt: null,
+        streakDays: 0,
+        totalEarned: 0,
+        recentActivity: [],
+        pendingUnlock: null,       // { id, link, createdAt, expiresAt }
+        queuedUnlockRequest: null, // { requestId, queuedAt }
+        lastSyncedAt: 0,
+        serverOffsetSec: 0,        // server_time - client_time to avoid clock skew
+        celebratedDate: "",
+      };
+
+      let state = loadLocalState();
+      let isOnline = navigator.onLine !== false;
+      let isSyncing = false;
+      let isUnlocking = false;
+      let retryTimer = null;
+      let retryAttempt = 0;
+      let displayedBalance = state.balance;
+
+      // ── Safe Haptics ──
+      function haptic(type, style) {
+        if (!tg || !tg.HapticFeedback) return;
+        try {
+          if (type === "notify") tg.HapticFeedback.notificationOccurred(style || "success");
+          else tg.HapticFeedback.impactOccurred(style || "light");
+        } catch (e) {}
+      }
+
+      // ── Persistence Layer: localStorage + Telegram CloudStorage ──
+      function loadLocalState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultState };
+          const parsed = JSON.parse(raw);
+          return { ...defaultState, ...parsed };
+        } catch {
+          return { ...defaultState };
+        }
+      }
+
+      function saveLocalState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {}
+
+        // Mirror compact backup to Telegram CloudStorage for cross-device safety
+        if (tg && tg.CloudStorage && hasLiveTelegram) {
+          try {
+            const backup = JSON.stringify({
+              balance: state.balance,
+              todayCount: state.todayCount,
+              maxCredits: state.maxCredits,
+              streakDays: state.streakDays,
+              totalEarned: state.totalEarned,
+              recentActivity: (state.recentActivity || []).slice(0, 6),
+              pendingUnlock: state.pendingUnlock,
+              lastSyncedAt: state.lastSyncedAt,
+            });
+            tg.CloudStorage.setItem(CLOUD_KEY, backup, () => {});
+          } catch (e) {}
+        }
+      }
+
+      function hydrateFromCloudIfNewer() {
+        if (!tg || !tg.CloudStorage || !hasLiveTelegram) return;
+        try {
+          tg.CloudStorage.getItem(CLOUD_KEY, (err, value) => {
+            if (err || !value) return;
+            try {
+              const cloud = JSON.parse(value);
+              if (cloud && Number(cloud.lastSyncedAt || 0) > Number(state.lastSyncedAt || 0)) {
+                state = { ...state, ...cloud };
+                saveLocalState();
+                render();
+                el.storageBadge.textContent = "Saved on device & Cloud";
+              }
+            } catch (e) {}
+          });
+        } catch (e) {}
+      }
+
+      // ── Personalized Positive Greeting ──
+      function setGreeting() {
+        const hour = new Date().getHours();
+        const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+        if (firstName) {
+          el.greetingTitle.textContent = `${greet}, ${firstName}!`;
+        } else {
+          el.greetingTitle.textContent = `${greet}!`;
+        }
+        el.greetingSubtitle.textContent = hasLiveTelegram
+          ? "Every quick boost adds up today."
+          : "Preview mode • Try earning & offline saving!";
+      }
+
+      // ── Helpers ──
+      function nowSec() {
+        return Math.floor(Date.now() / 1000) + Number(state.serverOffsetSec || 0);
+      }
+
+      function makeRequestId() {
+        const bytes = new Uint8Array(12);
+        if (window.crypto && crypto.getRandomValues) {
+          crypto.getRandomValues(bytes);
+        } else {
+          for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      }
+
+      function formatRelativeTime(tsMs) {
+        if (!tsMs) return "Not synced yet";
+        const diff = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
+        if (diff < 12) return "Synced just now";
+        if (diff < 60) return `Saved ${diff}s ago`;
+        const mins = Math.floor(diff / 60);
+        if (mins < 60) return `Saved ${mins}m ago`;
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) return `Saved ${hrs}h ago`;
+        return "Saved " + new Date(tsMs).toLocaleDateString();
+      }
+
+      function formatCountdown(targetSec) {
+        const left = Math.max(0, targetSec - nowSec());
+        if (left <= 0) return "any moment";
+        const h = Math.floor(left / 3600);
+        const m = Math.floor((left % 3600) / 60);
+        const s = left % 60;
+        if (h > 0) return `${h}h ${m}m`;
+        if (m > 0) return `${m}m ${s}s`;
+        return `${s}s`;
+      }
+
+      function formatActivityTime(tsSec) {
+        const d = new Date(tsSec * 1000);
+        const diff = Math.max(0, Math.floor(Date.now() / 1000) - tsSec);
+        if (diff < 60) return "Just now";
+        if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+        if (diff < 86400) {
+          return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        }
+        return d.toLocaleDateString([], { month: "short", day: "numeric" });
+      }
+
+      function showFeedback(text, kind = "ok") {
+        el.feedback.textContent = text;
+        el.feedback.className = "inline-feedback show " + kind;
+      }
+
+      function clearFeedback() {
+        el.feedback.className = "inline-feedback";
+        el.feedback.textContent = "";
+      }
+
+      // ── Fetch with Timeout (protects against hanging on weak 2G/3G) ──
+      async function postJsonWithTimeout(url, body, timeoutMs = 7000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, status: res.status, data };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      // ── Smooth Animated Balance Counter ──
+      function animateBalance(target) {
+        const start = displayedBalance;
+        if (start === target) {
+          el.balanceValue.textContent = String(target);
+          return;
+        }
+        const duration = 520;
+        const t0 = performance.now();
+        el.balanceValue.classList.add("bump");
+        setTimeout(() => el.balanceValue.classList.remove("bump"), 360);
+
+        function step(now) {
+          const p = Math.min(1, (now - t0) / duration);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const current = Math.round(start + (target - start) * eased);
+          el.balanceValue.textContent = String(current);
+          if (p < 1) requestAnimationFrame(step);
+          else displayedBalance = target;
+        }
+        requestAnimationFrame(step);
+      }
+
+      // ── Lightweight Joyful Confetti ──
+      function launchConfetti(count = 42) {
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          return;
+        }
+        const canvas = el.canvas;
+        const ctx = canvas.getContext("2d");
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.scale(dpr, dpr);
+
+        const colors = ["#10B981", "#34D399", "#F59E0B", "#FBBF24", "#0EA5E9", "#FB7185"];
+        const pieces = Array.from({ length: count }, () => ({
+          x: w * (0.2 + Math.random() * 0.6),
+          y: h * 0.25 + Math.random() * 40,
+          vx: (Math.random() - 0.5) * 9,
+          vy: -Math.random() * 9 - 4,
+          size: 5 + Math.random() * 5,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.25,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          alpha: 1,
+        }));
+
+        const start = performance.now();
+        function frame(t) {
+          ctx.clearRect(0, 0, w, h);
+          let alive = false;
+          for (const p of pieces) {
+            p.vy += 0.28;
+            p.x += p.vx;
+            p.y += p.vy;
+            p.rot += p.vr;
+            p.alpha = Math.max(0, 1 - (t - start) / 1800);
+            if (p.alpha > 0 && p.y < h + 20) alive = true;
+            ctx.save();
+            ctx.globalAlpha = p.alpha;
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.62);
+            ctx.restore();
+          }
+          if (alive) requestAnimationFrame(frame);
+          else ctx.clearRect(0, 0, w, h);
+        }
+        requestAnimationFrame(frame);
+      }
+
+      // ── Render UI ──
+      function render() {
+        const max = Math.max(1, Number(state.maxCredits || DEFAULT_MAX));
+        const today = Math.min(max, Math.max(0, Number(state.todayCount || 0)));
+        const reachedGoal = today >= max;
+
+        // Balance
+        animateBalance(Number(state.balance || 0));
+        el.balanceUnit.textContent = state.balance === 1 ? "credit" : "credits";
+
+        // Streak & lifetime
+        const streak = Number(state.streakDays || 0);
+        el.streakText.textContent = streak > 0
+          ? `${streak}-day streak`
+          : "Start your streak";
+        const total = Number(state.totalEarned || 0);
+        el.lifetimeText.textContent = `${total} total earned`;
+
+        // Sync Pill
+        if (!isOnline) {
+          el.syncPill.className = "sync-pill offline";
+          el.syncText.textContent = "Saved offline";
+        } else if (isSyncing) {
+          el.syncPill.className = "sync-pill syncing";
+          el.syncText.textContent = "Syncing";
+        } else if (!hasLiveTelegram) {
+          el.syncPill.className = "sync-pill preview";
+          el.syncText.textContent = "Preview";
+        } else {
+          el.syncPill.className = "sync-pill";
+          el.syncText.textContent = "Synced";
+        }
+
+        // Offline Notice Banner
+        if (!isOnline) {
+          el.noticeBanner.className = "notice show";
+          el.noticeTitle.textContent = "Connection paused — score is safe!";
+          el.noticeDesc.textContent =
+            `Showing your saved progress (${state.balance} credits, ${today}/${max} today). We'll sync automatically when signal returns.`;
+          el.noticeActionBtn.textContent = "Retry";
+        } else if (state.queuedUnlockRequest && !isUnlocking) {
+          el.noticeBanner.className = "notice show success";
+          el.noticeTitle.textContent = "Back online!";
+          el.noticeDesc.textContent = "Finishing your saved unlock request now...";
+          el.noticeActionBtn.textContent = "Go";
+        } else {
+          el.noticeBanner.className = "notice";
+        }
+
+        // Daily Milestone Bar
+        el.progressText.textContent = `${today} / ${max}`;
+        el.milestones.setAttribute("aria-valuemax", String(max));
+        el.milestones.setAttribute("aria-valuenow", String(today));
+        el.milestones.innerHTML = "";
+        for (let i = 1; i <= max; i++) {
+          const node = document.createElement("div");
+          const filled = i <= today;
+          node.className = "step-node" + (filled ? " active" : "");
+          const dot = document.createElement("div");
+          dot.className = "step-dot" + (filled ? (reachedGoal ? " goal-hit" : " filled") : "");
+          const lbl = document.createElement("span");
+          lbl.className = "step-label";
+          lbl.textContent = `+${i}`;
+          node.appendChild(dot);
+          node.appendChild(lbl);
+          el.milestones.appendChild(node);
+        }
+
+        // Uplifting Goal Message
+        const remaining = max - today;
+        if (reachedGoal) {
+          el.goalCheer.textContent = "Amazing work! You completed today's full goal.";
+        } else if (today === 0) {
+          el.goalCheer.textContent = "Unlock your first free credit whenever you're ready!";
+        } else if (remaining === 1) {
+          el.goalCheer.textContent = "So close! Just 1 more boost to hit today's full goal.";
+        } else {
+          el.goalCheer.textContent = `Nice momentum! ${remaining} more free credits waiting today.`;
+        }
+
+        // Pending Reward Recovery Card
+        const p = state.pendingUnlock;
+        if (p && p.id && p.link && p.expiresAt > nowSec()) {
+          el.recoveryCard.classList.add("show");
+          el.recoveryTimer.textContent = `${Math.max(1, Math.ceil((p.expiresAt - nowSec()) / 60))}m left`;
+        } else {
+          el.recoveryCard.classList.remove("show");
+          if (p && p.expiresAt <= nowSec()) {
+            state.pendingUnlock = null;
+            saveLocalState();
+          }
+        }
+
+        // Primary CTA Button
+        el.unlockBtn.className = "cta-btn";
+        if (isUnlocking) {
+          el.unlockBtn.disabled = true;
+          el.unlockText.textContent = "Preparing your boost...";
+        } else if (reachedGoal) {
+          el.unlockBtn.disabled = true;
+          el.unlockBtn.classList.add("goal-done");
+          el.unlockText.textContent = "All Done for Today!";
+          const resetText = state.nextResetAt
+            ? `Next credit unlocks in ${formatCountdown(state.nextResetAt)}`
+            : `Fresh credits unlock within ${state.windowHours || 24}h`;
+          el.actionMetaText.textContent = resetText;
+        } else if (!isOnline) {
+          el.unlockBtn.disabled = false;
+          el.unlockBtn.classList.add("queued");
+          el.unlockText.textContent = state.queuedUnlockRequest
+            ? "Queued — Will Open When Online"
+            : "Save Boost for When Back Online";
+          el.actionMetaText.textContent = "Your progress is safely backed up on this device";
+        } else {
+          el.unlockBtn.disabled = false;
+          el.unlockText.textContent = "Unlock +1 Free Credit";
+          el.actionMetaText.textContent = `Quick 5s visit • Up to ${max} credits every ${state.windowHours || 24}h`;
+        }
+
+        // Journey vs Recent Activity
+        const recent = Array.isArray(state.recentActivity) ? state.recentActivity : [];
+        if (recent.length > 0) {
+          el.sectionTitleText.textContent = "Recent Rewards";
+          el.sectionSubText.textContent = "All saved";
+          el.journeySteps.style.display = "none";
+          el.activityList.style.display = "flex";
+          el.activityList.innerHTML = recent.slice(0, 4).map((ts) => `
+            <div class="activity-row">
+              <div class="activity-left">
+                <div class="activity-icon" aria-hidden="true">+</div>
+                <div>
+                  <div class="activity-title">Credit earned</div>
+                  <div class="activity-time">${formatActivityTime(ts)}</div>
+                </div>
+              </div>
+              <span class="activity-amount">+1</span>
+            </div>
+          `).join("");
+        } else {
+          el.sectionTitleText.textContent = "How it works";
+          el.sectionSubText.textContent = "Takes 5 seconds";
+          el.journeySteps.style.display = "grid";
+          el.activityList.style.display = "none";
+        }
+
+        // Footer Timestamp
+        el.lastSyncLabel.textContent = isOnline
+          ? formatRelativeTime(state.lastSyncedAt)
+          : `Offline • ${formatRelativeTime(state.lastSyncedAt)}`;
+        el.storageBadge.textContent =
+          tg && tg.CloudStorage && hasLiveTelegram
+            ? "Saved on device & Cloud"
+            : "Auto-saved on device";
+      }
+
+      // ── Exponential Backoff Retry ──
+      function scheduleRetry() {
+        clearTimeout(retryTimer);
+        if (!hasLiveTelegram) return;
+        const delays = [4000, 8000, 15000, 30000];
+        const delay = delays[Math.min(retryAttempt, delays.length - 1)];
+        retryAttempt++;
+        retryTimer = setTimeout(() => {
+          if (navigator.onLine !== false) refreshStatus(false);
+        }, delay);
+      }
+
+      // ── Sync Status from Server ──
+      async function refreshStatus(manual = false) {
+        if (!hasLiveTelegram) {
+          isSyncing = false;
+          render();
+          if (manual) showFeedback("Preview score is saved in your browser!", "ok");
+          return;
+        }
+        if (isSyncing) return;
+        isSyncing = true;
+        render();
+
+        const prevBalance = Number(state.balance || 0);
+        const prevToday = Number(state.todayCount || 0);
+        const pendingId = state.pendingUnlock ? state.pendingUnlock.id : undefined;
+
+        try {
+          const { ok, status, data } = await postJsonWithTimeout("/api/status", {
+            initData: tg.initData,
+            pending_unlock_id: pendingId,
+          });
+
+          if (!ok) {
+            if (status >= 500 || status === 429) {
+              scheduleRetry();
+              if (manual) showFeedback("Server busy — your saved score is safe!", "warn");
+            } else if (manual) {
+              showFeedback(data.error || "Please reopen the app from Telegram.", "err");
+            }
+            return;
+          }
+
+          isOnline = true;
+          retryAttempt = 0;
+          clearTimeout(retryTimer);
+
+          if (data.server_time) {
+            state.serverOffsetSec = Number(data.server_time) - Math.floor(Date.now() / 1000);
+          }
+
+          state.balance = Number(data.balance ?? state.balance);
+          state.todayCount = Number(data.today_count ?? state.todayCount);
+          state.maxCredits = Number(data.max_credits ?? state.maxCredits);
+          state.windowHours = Number(data.window_hours ?? state.windowHours);
+          state.nextResetAt = data.next_reset_at || null;
+          state.streakDays = Number(data.streak_days ?? state.streakDays);
+          state.totalEarned = Number(data.total_earned ?? state.totalEarned);
+          if (Array.isArray(data.recent_activity)) {
+            state.recentActivity = data.recent_activity;
+          }
+          state.lastSyncedAt = Date.now();
+
+          // Check whether a previously opened reward link was claimed!
+          if (data.pending_unlock_status === "claimed") {
+            state.pendingUnlock = null;
+            haptic("notify", "success");
+            launchConfetti(52);
+            showFeedback("Woohoo! +1 credit was added & saved to your score!", "ok");
+          } else if (
+            data.pending_unlock_status === "expired" ||
+            data.pending_unlock_status === "invalid"
+          ) {
+            state.pendingUnlock = null;
+          } else if (state.balance > prevBalance && state.lastSyncedAt > 0 && prevToday > 0) {
+            haptic("notify", "success");
+            launchConfetti(42);
+            showFeedback(`+${state.balance - prevBalance} credit added to your score!`, "ok");
+          }
+
+          // Celebrate hitting the full daily goal once per day
+          const todayKey = new Date().toISOString().slice(0, 10);
+          if (state.todayCount >= state.maxCredits && state.celebratedDate !== todayKey) {
+            state.celebratedDate = todayKey;
+            launchConfetti(64);
+          }
+
+          saveLocalState();
+
+          // If user had queued an unlock while offline, resume automatically!
+          if (state.queuedUnlockRequest && state.todayCount < state.maxCredits) {
+            const req = state.queuedUnlockRequest;
+            state.queuedUnlockRequest = null;
+            saveLocalState();
+            setTimeout(() => startUnlock(req.requestId), 350);
+          }
+        } catch (err) {
+          isOnline = false;
+          scheduleRetry();
+          if (manual) {
+            showFeedback("Offline right now — your score is safely stored here.", "warn");
+          }
+        } finally {
+          isSyncing = false;
+          render();
+        }
+      }
+
+      // ── Open Link Safely (Telegram vs browser) ──
+      function openExternalLink(url) {
+        if (tg && typeof tg.openLink === "function") {
+          tg.openLink(url);
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      }
+
+      // ── Copy Helper ──
+      async function copyText(text, btn, defaultLabel) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          btn.textContent = "Copied!";
+          haptic("impact", "light");
+          setTimeout(() => { btn.textContent = defaultLabel; }, 2000);
+        } catch {
+          showFeedback("Could not copy automatically — tap Open instead.", "warn");
+        }
+      }
+
+      // ── Unlock Flow (Idempotent + Offline Queueing + Demo Preview!) ──
+      async function startUnlock(existingRequestId = null) {
+        haptic("impact", "medium");
+        clearFeedback();
+
+        if (state.todayCount >= state.maxCredits) {
+          showFeedback("You've completed today's full goal! Come back soon.", "ok");
+          return;
+        }
+
+        // Offline handling: save intent & auto-resume once internet returns
+        if (navigator.onLine === false) {
+          isOnline = false;
+          if (!state.queuedUnlockRequest) {
+            state.queuedUnlockRequest = {
+              requestId: existingRequestId || makeRequestId(),
+              queuedAt: Date.now(),
+            };
+            saveLocalState();
+          }
+          showFeedback(
+            "No internet right now — we saved your boost and will open it automatically when you reconnect!",
+            "warn"
+          );
+          render();
+          return;
+        }
+
+        // Interactive Preview Mode when opened outside Telegram
+        if (!hasLiveTelegram) {
+          isUnlocking = true;
+          render();
+          setTimeout(() => {
+            isUnlocking = false;
+            state.balance += 1;
+            state.todayCount = Math.min(state.maxCredits, state.todayCount + 1);
+            state.totalEarned += 1;
+            state.streakDays = Math.max(1, state.streakDays);
+            state.recentActivity = [nowSec(), ...(state.recentActivity || [])].slice(0, 6);
+            if (state.todayCount >= state.maxCredits) {
+              state.nextResetAt = nowSec() + 4 * 3600 + 28 * 60;
+            }
+            state.lastSyncedAt = Date.now();
+            saveLocalState();
+            launchConfetti(state.todayCount >= state.maxCredits ? 64 : 38);
+            showFeedback(
+              state.todayCount >= state.maxCredits
+                ? "Daily goal complete! Your score is saved even if you go offline."
+                : "+1 credit added & saved locally (preview mode)!",
+              "ok"
+            );
+            render();
+          }, 650);
+          return;
+        }
+
+        const requestId = existingRequestId || makeRequestId();
+        isUnlocking = true;
+        render();
+
+        try {
+          const { ok, status, data } = await postJsonWithTimeout(
+            "/api/unlock",
+            { initData: tg.initData, request_id: requestId },
+            9000
+          );
+
+          if (!ok) {
+            if (status === 429) {
+              state.todayCount = Number(data.today_count ?? state.maxCredits);
+              state.maxCredits = Number(data.limit ?? state.maxCredits);
+              state.nextResetAt = data.next_reset_at || state.nextResetAt;
+              saveLocalState();
+              showFeedback(data.error || "Today's goal is complete! Come back soon.", "ok");
+            } else if (status >= 500) {
+              state.queuedUnlockRequest = { requestId, queuedAt: Date.now() };
+              saveLocalState();
+              showFeedback("Quick connection pause — saved your request to retry automatically!", "warn");
+              scheduleRetry();
+            } else {
+              showFeedback(data.error || "Could not prepare link right now.", "err");
+            }
+            return;
+          }
+
+          isOnline = true;
+          state.queuedUnlockRequest = null;
+          state.pendingUnlock = {
+            id: data.unlock_id,
+            link: data.link,
+            createdAt: nowSec(),
+            expiresAt: Number(data.expires_at || nowSec() + Number(data.expires_in || 3600)),
+          };
+          if (typeof data.balance === "number") state.balance = data.balance;
+          if (typeof data.today_count === "number") state.todayCount = data.today_count;
+          state.lastSyncedAt = Date.now();
+          saveLocalState();
+
+          haptic("notify", "success");
+          openExternalLink(data.link);
+          showFeedback(
+            "Boost opened! If your internet drops, your link stays saved right above.",
+            "ok"
+          );
+          setTimeout(() => refreshStatus(false), 3500);
+        } catch (err) {
+          isOnline = false;
+          state.queuedUnlockRequest = { requestId, queuedAt: Date.now() };
+          saveLocalState();
+          showFeedback(
+            "Connection dropped — your score and request are safely saved! We'll retry when back online.",
+            "warn"
+          );
+          scheduleRetry();
+        } finally {
+          isUnlocking = false;
+          render();
+        }
+      }
+
+      // ── Event Listeners ──
+      el.unlockBtn.addEventListener("click", () => startUnlock());
+      el.syncPill.addEventListener("click", () => {
+        haptic("impact", "light");
+        refreshStatus(true);
+      });
+      el.noticeActionBtn.addEventListener("click", () => {
+        isOnline = navigator.onLine !== false;
+        if (state.queuedUnlockRequest && isOnline) {
+          const req = state.queuedUnlockRequest;
+          state.queuedUnlockRequest = null;
+          saveLocalState();
+          startUnlock(req.requestId);
+        } else {
+          refreshStatus(true);
+        }
+      });
+
+      el.resumeBtn.addEventListener("click", () => {
+        if (state.pendingUnlock && state.pendingUnlock.link) {
+          haptic("impact", "light");
+          openExternalLink(state.pendingUnlock.link);
+          showFeedback("Re-opened your saved reward link!", "ok");
+        }
+      });
+      el.copyPendingBtn.addEventListener("click", () => {
+        if (state.pendingUnlock && state.pendingUnlock.link) {
+          copyText(state.pendingUnlock.link, el.copyPendingBtn, "Copy");
+        }
+      });
+      el.dismissPendingBtn.addEventListener("click", () => {
+        state.pendingUnlock = null;
+        saveLocalState();
+        render();
+      });
+
+      window.addEventListener("online", () => {
+        isOnline = true;
+        retryAttempt = 0;
+        clearTimeout(retryTimer);
+        haptic("notify", "success");
+        showFeedback("Back online! Syncing your saved score...", "ok");
+        refreshStatus(false);
+      });
+
+      window.addEventListener("offline", () => {
+        isOnline = false;
+        render();
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && navigator.onLine !== false) {
+          refreshStatus(false);
+        }
+      });
+
+      // Live countdown & relative timestamp ticker
+      setInterval(() => {
+        if (state.todayCount >= state.maxCredits && state.nextResetAt) {
+          el.actionMetaText.textContent = `Next credit unlocks in ${formatCountdown(state.nextResetAt)}`;
+        }
+        if (state.pendingUnlock && state.pendingUnlock.expiresAt) {
+          const mins = Math.max(0, Math.ceil((state.pendingUnlock.expiresAt - nowSec()) / 60));
+          if (mins <= 0) {
+            state.pendingUnlock = null;
+            saveLocalState();
+            render();
+          } else {
+            el.recoveryTimer.textContent = `${mins}m left`;
+          }
+        }
+        el.lastSyncLabel.textContent = isOnline
+          ? formatRelativeTime(state.lastSyncedAt)
+          : `Offline • ${formatRelativeTime(state.lastSyncedAt)}`;
+      }, 1000);
+
+      // ── Boot immediately with cached score, then sync silently ──
+      setGreeting();
+      render();
+      hydrateFromCloudIfNewer();
+      refreshStatus(false);
+    })();
+  </script>
+</body>
+</html>

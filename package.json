@@ -1,0 +1,14 @@
+{
+  "name": "otp-miniapp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Positive, offline-resilient Telegram Mini App for earning credits via Vercel + Firebase + Fernet",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "test": "node scripts/test-all.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
