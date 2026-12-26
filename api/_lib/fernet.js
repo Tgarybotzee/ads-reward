@@ -10,10 +10,23 @@ function decodeFernetKey(secret) {
   if (!secret || typeof secret !== "string") {
     throw new Error("MINIAPP_SECRET is missing");
   }
-  const key = Buffer.from(secret.trim(), "base64url");
+  let cleaned = secret.trim();
+  if (
+    (cleaned.startsWith("b'") && cleaned.endsWith("'")) ||
+    (cleaned.startsWith('b"') && cleaned.endsWith('"'))
+  ) {
+    cleaned = cleaned.slice(2, -1).trim();
+  }
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+  const key = Buffer.from(cleaned, "base64url");
   if (key.length !== 32) {
     // Fallback in case standard base64 chars (+ / =) were provided
-    const fallback = Buffer.from(secret.trim(), "base64");
+    const fallback = Buffer.from(cleaned, "base64");
     if (fallback.length !== 32) {
       throw new Error(
         `Invalid MINIAPP_SECRET length: expected 32 decoded bytes, got ${fallback.length}`

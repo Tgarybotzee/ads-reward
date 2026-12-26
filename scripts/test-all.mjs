@@ -270,7 +270,65 @@ try {
   );
   assert.equal(chromeUnlock.statusCode, 200);
   assert.ok(chromeUnlock.body.link.includes("/api/ad?id="));
-  console.log("   PASS: Chrome session handoff & browser-only auth verified!");
+
+  // Regression tests: non-Fernet MINIAPP_SECRET, Python b'...' repr, and missing MINIAPP_SECRET must NOT crash /api/session
+  process.env.MINIAPP_SECRET = "plain-non-fernet-secret";
+  const plainSessRes = makeMockRes();
+  await sessionHandler(
+    {
+      method: "POST",
+      headers: { host: "demo.vercel.app", "x-forwarded-proto": "https, http" },
+      body: { initData: validInitData },
+    },
+    plainSessRes
+  );
+  assert.equal(plainSessRes.statusCode, 200);
+  assert.equal(plainSessRes.body.session_mode, "hmac");
+  assert.ok(plainSessRes.body.session_token.startsWith("bs1."));
+  assert.equal(plainSessRes.body.browser_url.startsWith("https://demo.vercel.app/?session="), true);
+  // Tampered bs1 token rejected
+  assert.equal(
+    verifyBrowserSessionToken(plainSessRes.body.session_token.slice(0, -3) + "xxx", "plain-non-fernet-secret").user,
+    null
+  );
+  // /api/status verifies bs1 token seamlessly
+  const bs1St = makeMockRes();
+  await statusHandler(
+    { method: "POST", body: { sessionToken: plainSessRes.body.session_token } },
+    bs1St
+  );
+  assert.equal(bs1St.statusCode, 200);
+  assert.equal(bs1St.body.user.id, 987654321);
+
+  // Missing MINIAPP_SECRET still succeeds via BOT_TOKEN-derived HMAC fallback
+  delete process.env.MINIAPP_SECRET;
+  const noSecSess = makeMockRes();
+  await sessionHandler(
+    {
+      method: "POST",
+      headers: { host: "demo.vercel.app" },
+      body: { initData: validInitData },
+    },
+    noSecSess
+  );
+  assert.equal(noSecSess.statusCode, 200);
+  assert.equal(noSecSess.body.session_mode, "hmac");
+
+  // Python bytes literal b'...' wrapped Fernet key still uses Fernet cleanly
+  process.env.MINIAPP_SECRET = `b'${key}'`;
+  const pyBytesSess = makeMockRes();
+  await sessionHandler(
+    {
+      method: "POST",
+      headers: { host: "demo.vercel.app" },
+      body: { initData: validInitData },
+    },
+    pyBytesSess
+  );
+  assert.equal(pyBytesSess.statusCode, 200);
+  assert.equal(pyBytesSess.body.session_mode, "fernet");
+  process.env.MINIAPP_SECRET = key;
+  console.log("   PASS: Chrome session handoff, HMAC fallback & browser-only auth verified!");
 
   // Unlock token creation + idempotent retry
   const unRes1 = makeMockRes();

@@ -7,6 +7,13 @@ import { fernetEncrypt, fernetDecrypt } from "./fernet.js";
 export function cleanEnv(value) {
   if (typeof value !== "string") return "";
   let v = value.trim();
+  // Unwrap accidental Python bytes literal (e.g. b'abc...=' or b"abc...=")
+  if (
+    (v.startsWith("b'") && v.endsWith("'")) ||
+    (v.startsWith('b"') && v.endsWith('"'))
+  ) {
+    v = v.slice(2, -1).trim();
+  }
   if (
     (v.startsWith('"') && v.endsWith('"')) ||
     (v.startsWith("'") && v.endsWith("'"))
@@ -151,12 +158,23 @@ export function verifyInitData(initData, botToken, options = {}) {
   return verifyInitDataDetailed(initData, botToken, options).user;
 }
 
-// ── Signed Chrome / External Browser Session Tokens (Fernet) ──
-export function createBrowserSessionToken(user, rawSecret, ttlSeconds = 604800) {
+// Derive a stable HMAC-SHA256 signing key for Chrome session tokens (works even if MINIAPP_SECRET isn't 32B Fernet)
+function deriveBrowserSigningKey(rawSecret, rawBotToken) {
   const secret = cleanEnv(rawSecret);
-  if (!secret) {
-    throw new Error("MINIAPP_SECRET is missing");
-  }
+  const botToken = cleanEnv(rawBotToken);
+  const material = secret || (botToken ? `browser-session:${botToken}` : "");
+  if (!material) return null;
+  return crypto.createHash("sha256").update(material).digest();
+}
+
+// ── Signed Chrome / External Browser Session Tokens (Fernet, with HMAC-SHA256 fallback) ──
+export function createBrowserSessionToken(
+  user,
+  rawSecret,
+  ttlSeconds = 604800,
+  rawBotToken = process.env.BOT_TOKEN
+) {
+  const secret = cleanEnv(rawSecret);
   const now = Math.floor(Date.now() / 1000);
   const ttl = Math.max(300, Number(ttlSeconds || 604800));
   const payload = {
@@ -167,19 +185,34 @@ export function createBrowserSessionToken(user, rawSecret, ttlSeconds = 604800) 
     i: now,
     e: now + ttl,
   };
-  const token = fernetEncrypt(JSON.stringify(payload), secret);
-  return { token, payload };
+
+  // Prefer Fernet when MINIAPP_SECRET is a valid 32-byte Fernet key
+  if (secret) {
+    try {
+      const token = fernetEncrypt(JSON.stringify(payload), secret);
+      return { token, payload, mode: "fernet" };
+    } catch {
+      // Fall through to HMAC-SHA256 signed token so Chrome handoff never crashes with 500
+    }
+  }
+
+  const signingKey = deriveBrowserSigningKey(secret, rawBotToken);
+  if (!signingKey) {
+    throw new Error("MINIAPP_SECRET and BOT_TOKEN are both missing");
+  }
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", signingKey)
+    .update(`bs1.${encoded}`)
+    .digest("base64url");
+  return { token: `bs1.${encoded}.${sig}`, payload, mode: "hmac" };
 }
 
-export function verifyBrowserSessionToken(token, rawSecret) {
-  const secret = cleanEnv(rawSecret);
-  if (!secret) {
-    return {
-      user: null,
-      reason: "missing_secret",
-      hint: "MINIAPP_SECRET is missing in Vercel Environment Variables.",
-    };
-  }
+export function verifyBrowserSessionToken(
+  token,
+  rawSecret,
+  rawBotToken = process.env.BOT_TOKEN
+) {
   if (!token || typeof token !== "string" || !token.trim()) {
     return {
       user: null,
@@ -187,39 +220,92 @@ export function verifyBrowserSessionToken(token, rawSecret) {
       hint: "Browser session is missing. Open the Mini App from Telegram to connect.",
     };
   }
-  try {
-    const data = JSON.parse(fernetDecrypt(token.trim(), secret, 0));
-    if (!data || data.typ !== "browser_session" || !data.u) {
+  const cleanTok = token.trim();
+  const secret = cleanEnv(rawSecret);
+  let data = null;
+
+  if (cleanTok.startsWith("bs1.")) {
+    const signingKey = deriveBrowserSigningKey(secret, rawBotToken);
+    if (!signingKey) {
+      return {
+        user: null,
+        reason: "missing_secret",
+        hint: "MINIAPP_SECRET or BOT_TOKEN is missing in Vercel Environment Variables.",
+      };
+    }
+    const parts = cleanTok.split(".");
+    if (parts.length !== 3 || !parts[1] || !parts[2]) {
       return {
         user: null,
         reason: "invalid_session",
-        hint: "Browser session is invalid. Reopen the Mini App from Telegram.",
+        hint: "Browser session format is invalid. Reopen the Mini App from Telegram.",
       };
     }
-    const now = Math.floor(Date.now() / 1000);
-    if (!data.e || Number(data.e) < now) {
+    try {
+      const expected = crypto
+        .createHmac("sha256", signingKey)
+        .update(`bs1.${parts[1]}`)
+        .digest("base64url");
+      const givenBuf = Buffer.from(parts[2], "utf8");
+      const expBuf = Buffer.from(expected, "utf8");
+      if (givenBuf.length !== expBuf.length || !crypto.timingSafeEqual(givenBuf, expBuf)) {
+        return {
+          user: null,
+          reason: "invalid_session",
+          hint: "Browser session signature mismatch. Reopen the Mini App from Telegram.",
+        };
+      }
+      data = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    } catch {
       return {
         user: null,
-        reason: "expired_session",
-        hint: "Your Chrome session expired. Reopen the Mini App from Telegram to reconnect.",
+        reason: "invalid_session",
+        hint: "Could not verify Chrome session. Reopen the Mini App from Telegram.",
       };
     }
-    return {
-      user: {
-        id: data.u,
-        first_name: data.fn || "",
-        username: data.un || "",
-      },
-      reason: null,
-      hint: null,
-    };
-  } catch {
+  } else {
+    if (!secret) {
+      return {
+        user: null,
+        reason: "missing_secret",
+        hint: "MINIAPP_SECRET is missing in Vercel Environment Variables.",
+      };
+    }
+    try {
+      data = JSON.parse(fernetDecrypt(cleanTok, secret, 0));
+    } catch {
+      return {
+        user: null,
+        reason: "invalid_session",
+        hint: "Could not verify Chrome session. Reopen the Mini App from Telegram.",
+      };
+    }
+  }
+
+  if (!data || data.typ !== "browser_session" || !data.u) {
     return {
       user: null,
       reason: "invalid_session",
-      hint: "Could not verify Chrome session. Reopen the Mini App from Telegram.",
+      hint: "Browser session is invalid. Reopen the Mini App from Telegram.",
     };
   }
+  const now = Math.floor(Date.now() / 1000);
+  if (!data.e || Number(data.e) < now) {
+    return {
+      user: null,
+      reason: "expired_session",
+      hint: "Your Chrome session expired. Reopen the Mini App from Telegram to reconnect.",
+    };
+  }
+  return {
+    user: {
+      id: data.u,
+      first_name: data.fn || "",
+      username: data.un || "",
+    },
+    reason: null,
+    hint: null,
+  };
 }
 
 export function resolveAuth(body, rawBotToken, rawSecret) {
@@ -229,7 +315,7 @@ export function resolveAuth(body, rawBotToken, rawSecret) {
     return { ...res, source: "telegram" };
   }
   if (safeBody.sessionToken && typeof safeBody.sessionToken === "string" && safeBody.sessionToken.trim()) {
-    const res = verifyBrowserSessionToken(safeBody.sessionToken, rawSecret);
+    const res = verifyBrowserSessionToken(safeBody.sessionToken, rawSecret, rawBotToken);
     return { ...res, source: "browser" };
   }
   return {
