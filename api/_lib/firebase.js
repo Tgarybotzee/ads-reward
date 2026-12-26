@@ -3,16 +3,16 @@
 
 import crypto from "crypto";
 import { fernetEncrypt, fernetDecrypt } from "./fernet.js";
-import { sanitizeId } from "./telegram.js";
+import { sanitizeId, cleanEnv } from "./telegram.js";
 
 function getFirebaseBase() {
-  const url = process.env.BOT_FIREBASE_URL;
+  const url = cleanEnv(process.env.BOT_FIREBASE_URL);
   if (!url) throw new Error("BOT_FIREBASE_URL is missing");
   return url.replace(/\/$/, "");
 }
 
 function getSecret() {
-  const secret = process.env.MINIAPP_SECRET;
+  const secret = cleanEnv(process.env.MINIAPP_SECRET);
   if (!secret) throw new Error("MINIAPP_SECRET is missing");
   return secret;
 }
@@ -20,7 +20,7 @@ function getSecret() {
 function buildFirebaseUrl(path) {
   const cleanPath = String(path).replace(/^\/+/, "");
   const base = `${getFirebaseBase()}/${cleanPath}.json`;
-  const auth = process.env.BOT_FIREBASE_AUTH;
+  const auth = cleanEnv(process.env.BOT_FIREBASE_AUTH);
   if (auth) {
     return `${base}?auth=${encodeURIComponent(auth)}`;
   }
@@ -222,9 +222,10 @@ export async function verifyUnlockToken(rawId) {
 
 // ── Admin & Ads helpers ──
 export function parseAdminIds(envValue = process.env.ADMIN_IDS) {
-  if (!envValue || typeof envValue !== "string") return new Set();
+  const cleaned = cleanEnv(envValue);
+  if (!cleaned) return new Set();
   return new Set(
-    envValue
+    cleaned
       .split(/[\s,;]+/)
       .map((s) => s.trim())
       .filter((s) => /^\d+$/.test(s))
@@ -263,16 +264,17 @@ export async function isAdminUser(uid) {
 }
 
 export function getAdsConfig(isAdmin = false) {
-  const adsEnabled = !isAdmin && String(process.env.ADS_ENABLED ?? "true").toLowerCase() !== "false";
+  const adsFlag = cleanEnv(process.env.ADS_ENABLED ?? "true").toLowerCase();
+  const adsEnabled = !isAdmin && adsFlag !== "false" && adsFlag !== "0";
   if (!adsEnabled) {
     return { enabled: false };
   }
   return {
     enabled: true,
-    tag_src: String(process.env.AD_TAG_SRC || "https://quge5.com/88/tag.min.js").trim(),
-    zone: String(process.env.AD_ZONE || "327593").trim(),
-    sw_path: String(process.env.AD_SW_PATH || "/sw.js").trim(),
-    refresh_seconds: Math.max(10, Number(process.env.AD_REFRESH_SECONDS || 30)),
+    tag_src: cleanEnv(process.env.AD_TAG_SRC) || "https://quge5.com/88/tag.min.js",
+    zone: cleanEnv(process.env.AD_ZONE) || "327593",
+    sw_path: cleanEnv(process.env.AD_SW_PATH) || "/sw.js",
+    refresh_seconds: Math.max(10, Number(cleanEnv(process.env.AD_REFRESH_SECONDS) || 30)),
   };
 }
 

@@ -1,7 +1,7 @@
 // api/ad.js
 // Positive, sunlit countdown ad page with offline-resilient progress & reward link recovery
 
-import { sanitizeId } from "./_lib/telegram.js";
+import { sanitizeId, cleanEnv } from "./_lib/telegram.js";
 import {
   verifyUnlockTokenStatus,
   isAdminUser,

@@ -1,7 +1,10 @@
 // api/unlock.js
 // Creates (or idempotently reuses) an encrypted unlock token and returns the ad page link
 
-import { verifyInitData } from "./_lib/telegram.js";
+import {
+  resolveAuth,
+  parseRequestBody,
+} from "./_lib/telegram.js";
 import {
   fbGet,
   computeImpressionStats,
@@ -17,13 +20,19 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { initData, request_id: requestId } = req.body || {};
-  const user = verifyInitData(initData || "", process.env.BOT_TOKEN);
-  if (!user || !user.id) {
-    return res.status(401).json({ error: "Invalid initData" });
+  const body = parseRequestBody(req);
+  const { request_id: requestId } = body;
+  const auth = resolveAuth(body, process.env.BOT_TOKEN, process.env.MINIAPP_SECRET);
+  if (!auth.user || !auth.user.id) {
+    console.warn("unlock auth failed:", auth.source, auth.reason);
+    return res.status(401).json({
+      error: auth.source === "browser" ? "Session expired" : "Invalid initData",
+      reason: auth.reason,
+      hint: auth.hint,
+    });
   }
 
-  const uid = user.id;
+  const uid = auth.user.id;
 
   try {
     const [userData, impressions, adminFlag] = await Promise.all([

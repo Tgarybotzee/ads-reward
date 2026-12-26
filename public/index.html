@@ -853,6 +853,120 @@
       display: none;
     }
 
+    /* ── Forced Chrome Handoff Gate (shown inside Telegram WebView) ── */
+    .chrome-gate {
+      display: none;
+      width: 100%;
+      max-width: 420px;
+      margin: 24px auto;
+      background:
+        radial-gradient(280px 160px at 100% 0%, rgba(254, 243, 199, 0.9) 0%, transparent 70%),
+        radial-gradient(240px 150px at 0% 100%, rgba(220, 252, 231, 0.95) 0%, transparent 70%),
+        #FFFFFF;
+      border-radius: 28px;
+      padding: 32px 24px 26px;
+      text-align: center;
+      box-shadow: var(--shadow-card);
+      border: 1px solid var(--border);
+      position: relative;
+      z-index: 2;
+    }
+
+    .chrome-gate.show {
+      display: block;
+      animation: slideDown 0.3s ease;
+    }
+
+    .chrome-badge {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 18px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, #ECFDF5, #D1FAE5);
+      color: var(--emerald-deep);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 14px 28px -16px rgba(16, 185, 129, 0.6);
+    }
+
+    .chrome-gate h1 {
+      margin: 0 0 8px;
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+    }
+
+    .chrome-gate p {
+      margin: 0 0 18px;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .chrome-id-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--sky-soft);
+      color: var(--sky-text);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+
+    .chrome-id-chip.admin {
+      background: var(--emerald-soft);
+      color: var(--emerald-text);
+    }
+
+    .chrome-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chrome-copy-btn {
+      width: 100%;
+      appearance: none;
+      border: 1px solid #E2E8F0;
+      background: #F8FAFC;
+      color: #334155;
+      border-radius: 15px;
+      padding: 13px 16px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.14s ease;
+    }
+
+    .chrome-copy-btn:active { transform: scale(0.98); }
+
+    .chrome-error {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--rose-soft);
+      color: var(--rose-text);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.45;
+      text-align: left;
+    }
+
+    .chrome-error.show { display: block; }
+
+    .chrome-hint {
+      margin: 14px 0 0;
+      font-size: 12px;
+      color: #94A3B8;
+      font-weight: 600;
+    }
+
     @media (max-width: 360px) {
       .balance-value { font-size: 40px; }
       .recovery-actions { grid-template-columns: 1fr 1fr; }
@@ -871,7 +985,38 @@
 <body>
   <canvas id="confettiCanvas" aria-hidden="true"></canvas>
 
-  <main class="app">
+  <!-- Telegram WebView Handoff Gate: captures verified user ID then launches Chrome -->
+  <section class="chrome-gate" id="chromeGate" aria-live="polite">
+    <div class="chrome-badge" aria-hidden="true">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/>
+        <circle cx="12" cy="12" r="4"/>
+        <line x1="21.17" y1="8" x2="12" y2="8"/>
+        <line x1="3.95" y1="6.06" x2="8.54" y2="14"/>
+        <line x1="10.88" y1="21.94" x2="15.46" y2="14"/>
+      </svg>
+    </div>
+    <h1 id="chromeGateTitle">Opening in Chrome…</h1>
+    <p id="chromeGateDesc">We're connecting your Telegram account and launching Chrome for the fastest, full-featured experience.</p>
+    <div class="chrome-id-chip" id="chromeIdChip" style="display: none;">
+      <span id="chromeIdText">Verified ID</span>
+    </div>
+    <div class="chrome-actions">
+      <a class="cta-btn" id="openChromeBtn" href="#" style="text-decoration: none;">
+        <span id="openChromeBtnText">Open in Chrome</span>
+      </a>
+      <button class="chrome-copy-btn" id="copyChromeLinkBtn" type="button" style="display: none;">
+        Copy Link for Chrome
+      </button>
+      <button class="chrome-copy-btn" id="retryChromeBtn" type="button" style="display: none;">
+        Retry Connection
+      </button>
+    </div>
+    <div class="chrome-error" id="chromeError"></div>
+    <p class="chrome-hint" id="chromeHint">Your credits &amp; progress sync automatically in Chrome.</p>
+  </section>
+
+  <main class="app" id="mainApp">
     <!-- Greeting & Live Sync Pill -->
     <header class="header">
       <div class="greeting">
@@ -1061,9 +1206,48 @@
     (function () {
       const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
       const hasLiveTelegram = Boolean(tg && tg.initData && tg.initData.length > 0);
-      const user = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
-      const userId = user && user.id ? String(user.id) : "preview_user";
-      const firstName = (user && user.first_name) ? String(user.first_name).trim() : "";
+      const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+      const BROWSER_SESSION_KEY = "daily_boost_browser_session_v1";
+      const BROWSER_USER_KEY = "daily_boost_browser_user_v1";
+
+      // Capture signed Chrome session token from URL (?session=...) and clean URL bar
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlSessionToken = urlParams.get("session");
+      let sessionToken = "";
+      let savedBrowserUser = null;
+
+      if (urlSessionToken && urlSessionToken.trim()) {
+        sessionToken = urlSessionToken.trim();
+        try {
+          localStorage.setItem(BROWSER_SESSION_KEY, sessionToken);
+        } catch (e) {}
+        try {
+          urlParams.delete("session");
+          const cleanQuery = urlParams.toString();
+          const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + window.location.hash;
+          window.history.replaceState({}, document.title, cleanUrl);
+        } catch (e) {}
+      } else {
+        try {
+          sessionToken = localStorage.getItem(BROWSER_SESSION_KEY) || "";
+        } catch (e) {}
+      }
+
+      try {
+        savedBrowserUser = JSON.parse(localStorage.getItem(BROWSER_USER_KEY) || "null");
+      } catch (e) {}
+
+      // Determine launch mode:
+      // - Inside Telegram WebView (tg.initData present): FORCE Chrome handoff gate!
+      // - Outside Telegram with signed sessionToken: Full Chrome experience (full ads & SW!)
+      // - Outside Telegram with no sessionToken: Safe Preview mode
+      const isTelegramLauncher = hasLiveTelegram;
+      const isChromeSession = !hasLiveTelegram && Boolean(sessionToken);
+      const hasLiveAuth = hasLiveTelegram || isChromeSession;
+
+      const user = tgUser || savedBrowserUser || null;
+      let userId = user && user.id ? String(user.id) : "preview_user";
+      let firstName = (user && user.first_name) ? String(user.first_name).trim() : "";
 
       if (tg) {
         try {
@@ -1074,12 +1258,24 @@
         } catch (e) {}
       }
 
-      const STORAGE_KEY = "daily_boost_score_v2_" + userId;
+      let STORAGE_KEY = "daily_boost_score_v2_" + userId;
       const CLOUD_KEY = "daily_boost_score_v2";
       const DEFAULT_MAX = 5;
 
       // ── DOM Refs ──
       const el = {
+        mainApp: document.getElementById("mainApp"),
+        chromeGate: document.getElementById("chromeGate"),
+        chromeGateTitle: document.getElementById("chromeGateTitle"),
+        chromeGateDesc: document.getElementById("chromeGateDesc"),
+        chromeIdChip: document.getElementById("chromeIdChip"),
+        chromeIdText: document.getElementById("chromeIdText"),
+        openChromeBtn: document.getElementById("openChromeBtn"),
+        openChromeBtnText: document.getElementById("openChromeBtnText"),
+        copyChromeLinkBtn: document.getElementById("copyChromeLinkBtn"),
+        retryChromeBtn: document.getElementById("retryChromeBtn"),
+        chromeError: document.getElementById("chromeError"),
+        chromeHint: document.getElementById("chromeHint"),
         greetingTitle: document.getElementById("greetingTitle"),
         greetingSubtitle: document.getElementById("greetingSubtitle"),
         syncPill: document.getElementById("syncPill"),
@@ -1134,6 +1330,8 @@
         serverOffsetSec: 0,        // server_time - client_time to avoid clock skew
         celebratedDate: "",
         isAdmin: false,
+        lastVerifiedRole: "", // "" | "user" | "admin"
+        cachedAds: null,
       };
 
       let state = loadLocalState();
@@ -1170,9 +1368,15 @@
         } catch (e) {}
       }
 
+      function authPayload() {
+        if (hasLiveTelegram) return { initData: tg.initData };
+        if (sessionToken) return { sessionToken };
+        return {};
+      }
+
       function registerAdServiceWorker(swPath) {
         if (swRegistered || !("serviceWorker" in navigator) || !swPath) return;
-        if (!hasLiveTelegram) return; // avoid noisy SW installs in desktop preview
+        if (!hasLiveAuth) return; // avoid noisy SW installs in unauthenticated preview
         swRegistered = true;
         try {
           navigator.serviceWorker.register(swPath, { scope: "/" }).catch(() => {
@@ -1201,7 +1405,7 @@
           s.async = true;
           s.setAttribute("data-cfasync", "false");
           s.setAttribute("data-daily-boost-ad", "1");
-          document.head.appendChild(s);
+          (document.head || document.body).appendChild(s);
           return true;
         } catch (e) {
           return false;
@@ -1211,8 +1415,10 @@
       function applyAdsPolicy(isAdmin, serverAds) {
         adsPolicyVerified = true;
         state.isAdmin = Boolean(isAdmin);
+        state.lastVerifiedRole = state.isAdmin ? "admin" : "user";
 
         if (state.isAdmin || !serverAds || !serverAds.enabled) {
+          state.cachedAds = null;
           adsConfig = { enabled: false };
           removeAdScripts();
           unregisterAdServiceWorker();
@@ -1222,12 +1428,20 @@
           return;
         }
 
+        state.cachedAds = serverAds;
         adsConfig = serverAds;
         el.adminChip.style.display = "none";
         el.sponsorStrip.classList.add("show");
         el.sponsorCard.classList.add("show");
         registerAdServiceWorker(adsConfig.sw_path || "/sw.js");
         loadAdTag(false);
+      }
+
+      // Immediately apply last verified role for returning users so slow networks never hide ads (and admins stay ad-free)
+      if (state.lastVerifiedRole === "admin") {
+        applyAdsPolicy(true, { enabled: false });
+      } else if (state.lastVerifiedRole === "user" && state.cachedAds && state.cachedAds.enabled) {
+        applyAdsPolicy(false, state.cachedAds);
       }
 
       // ── Safe Haptics ──
@@ -1301,7 +1515,7 @@
         } else {
           el.greetingTitle.textContent = `${greet}!`;
         }
-        el.greetingSubtitle.textContent = hasLiveTelegram
+        el.greetingSubtitle.textContent = hasLiveAuth
           ? "Every quick boost adds up today."
           : "Preview mode • Try earning & offline saving!";
       }
@@ -1483,12 +1697,12 @@
         } else if (isSyncing) {
           el.syncPill.className = "sync-pill syncing";
           el.syncText.textContent = "Syncing";
-        } else if (!hasLiveTelegram) {
+        } else if (!hasLiveAuth) {
           el.syncPill.className = "sync-pill preview";
           el.syncText.textContent = "Preview";
         } else {
           el.syncPill.className = "sync-pill";
-          el.syncText.textContent = "Synced";
+          el.syncText.textContent = isChromeSession ? "Chrome" : "Synced";
         }
 
         // Offline Notice Banner
@@ -1608,7 +1822,9 @@
           ? formatRelativeTime(state.lastSyncedAt)
           : `Offline • ${formatRelativeTime(state.lastSyncedAt)}`;
         el.storageBadge.textContent =
-          tg && tg.CloudStorage && hasLiveTelegram
+          isChromeSession
+            ? "Connected in Chrome"
+            : tg && tg.CloudStorage && hasLiveTelegram
             ? "Saved on device & Cloud"
             : "Auto-saved on device";
       }
@@ -1616,7 +1832,7 @@
       // ── Exponential Backoff Retry ──
       function scheduleRetry() {
         clearTimeout(retryTimer);
-        if (!hasLiveTelegram) return;
+        if (!hasLiveAuth) return;
         const delays = [4000, 8000, 15000, 30000];
         const delay = delays[Math.min(retryAttempt, delays.length - 1)];
         retryAttempt++;
@@ -1627,7 +1843,7 @@
 
       // ── Sync Status from Server ──
       async function refreshStatus(manual = false) {
-        if (!hasLiveTelegram) {
+        if (!hasLiveAuth) {
           isSyncing = false;
           render();
           if (manual) showFeedback("Preview score is saved in your browser!", "ok");
@@ -1643,7 +1859,7 @@
 
         try {
           const { ok, status, data } = await postJsonWithTimeout("/api/status", {
-            initData: tg.initData,
+            ...authPayload(),
             pending_unlock_id: pendingId,
           });
 
@@ -1651,8 +1867,12 @@
             if (status >= 500 || status === 429) {
               scheduleRetry();
               if (manual) showFeedback("Server busy — your saved score is safe!", "warn");
-            } else if (manual) {
-              showFeedback(data.error || "Please reopen the app from Telegram.", "err");
+            } else {
+              if (isChromeSession && (data.reason === "expired_session" || data.reason === "invalid_session")) {
+                try { localStorage.removeItem(BROWSER_SESSION_KEY); } catch (e) {}
+                sessionToken = "";
+              }
+              showFeedback(data.hint || data.error || "Please reopen the app from Telegram.", "err");
             }
             return;
           }
@@ -1660,6 +1880,21 @@
           isOnline = true;
           retryAttempt = 0;
           clearTimeout(retryTimer);
+
+          if (data.user && data.user.id) {
+            const newUid = String(data.user.id);
+            if (newUid !== userId) {
+              userId = newUid;
+              STORAGE_KEY = "daily_boost_score_v2_" + userId;
+            }
+            if (data.user.first_name) {
+              firstName = String(data.user.first_name).trim();
+            }
+            try {
+              localStorage.setItem(BROWSER_USER_KEY, JSON.stringify(data.user));
+            } catch (e) {}
+            setGreeting();
+          }
 
           if (data.server_time) {
             state.serverOffsetSec = Number(data.server_time) - Math.floor(Date.now() / 1000);
@@ -1781,8 +2016,8 @@
           return;
         }
 
-        // Interactive Preview Mode when opened outside Telegram
-        if (!hasLiveTelegram) {
+        // Interactive Preview Mode when opened outside Telegram with no session
+        if (!hasLiveAuth) {
           isUnlocking = true;
           render();
           setTimeout(() => {
@@ -1816,7 +2051,7 @@
         try {
           const { ok, status, data } = await postJsonWithTimeout(
             "/api/unlock",
-            { initData: tg.initData, request_id: requestId },
+            { ...authPayload(), request_id: requestId },
             9000
           );
 
@@ -1833,7 +2068,7 @@
               showFeedback("Quick connection pause — saved your request to retry automatically!", "warn");
               scheduleRetry();
             } else {
-              showFeedback(data.error || "Could not prepare link right now.", "err");
+              showFeedback(data.hint || data.error || "Could not prepare link right now.", "err");
             }
             return;
           }
@@ -1977,11 +2212,141 @@
           : `Offline • ${formatRelativeTime(state.lastSyncedAt)}`;
       }, 1000);
 
-      // ── Boot immediately with cached score, then sync silently ──
-      setGreeting();
-      render();
-      hydrateFromCloudIfNewer();
-      refreshStatus(false);
+      // ── Forced Chrome Handoff Flow (Telegram WebView → Chrome) ──
+      const ua = navigator.userAgent || "";
+      const isAndroid = /android/i.test(ua);
+      const isIOS = /iphone|ipad|ipod/i.test(ua);
+      let latestBrowserUrl = "";
+      let latestChromeIntentUrl = "";
+
+      function showChromeError(msg) {
+        el.chromeError.textContent = msg;
+        el.chromeError.classList.add("show");
+        el.retryChromeBtn.style.display = "block";
+        el.openChromeBtn.style.display = "none";
+      }
+
+      function clearChromeError() {
+        el.chromeError.classList.remove("show");
+        el.chromeError.textContent = "";
+        el.retryChromeBtn.style.display = "none";
+        el.openChromeBtn.style.display = "inline-flex";
+      }
+
+      function triggerExternalChromeLaunch(browserUrl) {
+        if (!browserUrl) return;
+        // Telegram's official external browser opener (outside WebView)
+        if (tg && typeof tg.openLink === "function") {
+          try {
+            tg.openLink(browserUrl, { try_instant_view: false });
+            return;
+          } catch (e) {
+            try { tg.openLink(browserUrl); return; } catch (e2) {}
+          }
+        }
+        window.location.href = browserUrl;
+      }
+
+      async function launchChromeSession(autoOpen = true) {
+        el.mainApp.style.display = "none";
+        el.chromeGate.classList.add("show");
+        clearChromeError();
+        el.chromeGateTitle.textContent = firstName ? `Hey, ${firstName}!` : "Opening in Chrome…";
+        el.chromeGateDesc.textContent = "Verifying your Telegram ID and preparing your Chrome session…";
+        el.openChromeBtnText.textContent = "Preparing Chrome…";
+
+        try {
+          const { ok, data } = await postJsonWithTimeout(
+            "/api/session",
+            { initData: tg.initData },
+            9000
+          );
+
+          if (!ok) {
+            el.chromeGateTitle.textContent = "Couldn't Connect Account";
+            el.chromeGateDesc.textContent = "Please check your setup and try again.";
+            showChromeError(data.hint || data.error || "Invalid initData");
+            return;
+          }
+
+          latestBrowserUrl = data.browser_url;
+          latestChromeIntentUrl = data.chrome_intent_url || data.browser_url;
+          const verifiedUser = data.user || {};
+          const displayName = verifiedUser.first_name || firstName || "friend";
+          el.chromeGateTitle.textContent = `Ready, ${displayName}!`;
+          el.chromeGateDesc.textContent =
+            "Your account is verified. Continue in Chrome for full speed, saved scores, and all features.";
+
+          el.chromeIdChip.style.display = "inline-flex";
+          if (data.is_admin) {
+            el.chromeIdChip.className = "chrome-id-chip admin";
+            el.chromeIdText.textContent = `ID ${verifiedUser.id} • Admin Ad-Free`;
+          } else {
+            el.chromeIdChip.className = "chrome-id-chip";
+            el.chromeIdText.textContent = `Verified Telegram ID: ${verifiedUser.id}`;
+          }
+
+          // Primary button: Android intent targets com.android.chrome directly when tapped,
+          // iOS/Desktop safely falls back to external browser URL.
+          el.openChromeBtn.href = isAndroid ? latestChromeIntentUrl : latestBrowserUrl;
+          el.openChromeBtnText.textContent = isIOS ? "Open in Browser / Chrome" : "Open in Chrome";
+          el.copyChromeLinkBtn.style.display = "block";
+
+          // Auto-launch Chrome right away after capturing verified user ID
+          if (autoOpen) {
+            el.chromeHint.textContent = "Launching Chrome automatically… tap the button above if it didn't open.";
+            setTimeout(() => triggerExternalChromeLaunch(latestBrowserUrl), 350);
+          }
+        } catch (err) {
+          el.chromeGateTitle.textContent = "Connection Paused";
+          el.chromeGateDesc.textContent = "We couldn't reach the server yet. Tap retry in a moment.";
+          showChromeError("Network error while creating your Chrome session.");
+        }
+      }
+
+      el.openChromeBtn.addEventListener("click", (e) => {
+        if (!latestBrowserUrl) {
+          e.preventDefault();
+          return;
+        }
+        haptic("impact", "medium");
+        // On Android, let the native chrome intent:// link open Chrome directly if allowed,
+        // and fall back to tg.openLink(https) for clients that block intent://
+        if (!isAndroid) {
+          e.preventDefault();
+          triggerExternalChromeLaunch(latestBrowserUrl);
+        } else {
+          setTimeout(() => {
+            if (document.visibilityState === "visible") {
+              triggerExternalChromeLaunch(latestBrowserUrl);
+            }
+          }, 900);
+        }
+      });
+
+      el.copyChromeLinkBtn.addEventListener("click", () => {
+        if (latestBrowserUrl) {
+          copyText(latestBrowserUrl, el.copyChromeLinkBtn, "Copy Link for Chrome");
+        }
+      });
+
+      el.retryChromeBtn.addEventListener("click", () => {
+        haptic("impact", "light");
+        launchChromeSession(true);
+      });
+
+      // ── Boot ──
+      if (isTelegramLauncher) {
+        // Inside Telegram WebView: ALWAYS force handoff into Chrome (no ads inside WebView)
+        launchChromeSession(true);
+      } else {
+        // Running natively in Chrome (or unauthenticated preview)
+        el.chromeGate.classList.remove("show");
+        el.mainApp.style.display = "flex";
+        setGreeting();
+        render();
+        refreshStatus(false);
+      }
     })();
   </script>
 </body>

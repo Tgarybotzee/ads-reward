@@ -82,15 +82,45 @@ console.log("   PASS: Node <-> Python Fernet 100% compatible!");
 
 // 2. Test Telegram initData HMAC verification
 console.log("2) Testing Telegram initData verification...");
+const { verifyInitDataDetailed } = await import("../api/_lib/telegram.js");
+const healthHandler = (await import("../api/health.js")).default;
 const botToken = "7573902454:AAFakeTokenForTestingOnly123456789";
-const testUser = { id: 987654321, first_name: "Aarav" };
+const testUser = { id: 987654321, first_name: "Aarav 🚀" };
 const validInitData = makeInitData(testUser, botToken);
 assert.deepEqual(verifyInitData(validInitData, botToken), testUser);
-assert.equal(verifyInitData(validInitData, "wrong-token"), null);
-assert.equal(verifyInitData(validInitData.replace("Aarav", "Eve"), botToken), null);
+// Trimmed & unquoted BOT_TOKEN must still verify
+assert.deepEqual(verifyInitData(validInitData, `  "${botToken}"\n`), testUser);
+// Older auth_date (>24h) allowed by default to prevent stale-tab rejections
 const oldInitData = makeInitData(testUser, botToken, Math.floor(Date.now() / 1000) - 90000);
-assert.equal(verifyInitData(oldInitData, botToken), null, "Expired initData must fail");
-console.log("   PASS: initData verification is timing-safe and strict!");
+assert.deepEqual(verifyInitData(oldInitData, botToken), testUser);
+// Explicit maxAgeSeconds still enforces expiry when requested
+assert.equal(
+  verifyInitDataDetailed(oldInitData, botToken, { maxAgeSeconds: 3600 }).reason,
+  "expired_auth_date"
+);
+// Clear diagnostic reasons (no secrets leaked)
+assert.equal(verifyInitDataDetailed(validInitData, "").reason, "missing_bot_token");
+assert.equal(verifyInitDataDetailed("", botToken).reason, "missing_init_data");
+assert.equal(verifyInitDataDetailed(validInitData, "wrong-token").reason, "hash_mismatch");
+assert.equal(verifyInitData(validInitData.replace("Aarav", "Eve"), botToken), null);
+
+// Telegram Bot API 8.0+ initData with signature & underscore keys (ASCII sort)
+const v8Params = new URLSearchParams({
+  auth_date: String(Math.floor(Date.now() / 1000)),
+  chat_instance: "-123456789",
+  chat_type: "private",
+  query_id: "AAHdF6IQAAAAAN0XohDhrOrc",
+  signature: "AbCdEf_123456-7890",
+  user: JSON.stringify(testUser),
+});
+const v8Check = [...v8Params.entries()]
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([k, v]) => `${k}=${v}`)
+  .join("\n");
+const v8Secret = crypto.createHmac("sha256", "WebAppData").update(botToken).digest();
+v8Params.set("hash", crypto.createHmac("sha256", v8Secret).update(v8Check).digest("hex"));
+assert.deepEqual(verifyInitData(v8Params.toString(), botToken), testUser);
+console.log("   PASS: initData verification is timing-safe, strict, and resilient!");
 
 // 3. Test sanitizeId path traversal protection
 console.log("3) Testing ID sanitization...");
@@ -164,10 +194,10 @@ global.fetch = async (url, opts = {}) => {
 };
 
 try {
-  // Status check
+  // Status check (also test raw JSON string body parsing)
   const stRes = makeMockRes();
   await statusHandler(
-    { method: "POST", body: { initData: validInitData } },
+    { method: "POST", body: JSON.stringify({ initData: validInitData }) },
     stRes
   );
   assert.equal(stRes.statusCode, 200);
@@ -178,6 +208,69 @@ try {
   assert.equal(stRes.body.ads.tag_src, "https://quge5.com/88/tag.min.js");
   assert.equal(stRes.body.ads.zone, "327593");
   assert.equal(stRes.body.ads.sw_path, "/sw.js");
+
+  // /api/health check (no secrets leaked)
+  const healthRes = makeMockRes();
+  await healthHandler({}, healthRes);
+  assert.equal(healthRes.statusCode, 200);
+  assert.equal(healthRes.body.ok, true);
+  assert.equal(healthRes.body.checks.firebase_reachable, true);
+  assert.equal(healthRes.body.checks.fernet_valid, true);
+  assert.ok(!JSON.stringify(healthRes.body).includes(botToken), "Health must never leak BOT_TOKEN");
+  assert.ok(!JSON.stringify(healthRes.body).includes(key), "Health must never leak MINIAPP_SECRET");
+
+  // Chrome handoff session creation (POST /api/session) & browser-only auth
+  console.log("6) Testing Chrome handoff (/api/session) & browser sessionToken auth...");
+  const sessionHandler = (await import("../api/session.js")).default;
+  const { verifyBrowserSessionToken } = await import("../api/_lib/telegram.js");
+  const sessRes = makeMockRes();
+  await sessionHandler(
+    {
+      method: "POST",
+      headers: { host: "demo.vercel.app", "x-forwarded-proto": "https" },
+      body: { initData: validInitData },
+    },
+    sessRes
+  );
+  assert.equal(sessRes.statusCode, 200);
+  assert.equal(sessRes.body.user.id, 987654321);
+  assert.equal(sessRes.body.is_admin, false);
+  assert.equal(sessRes.body.ads.enabled, true);
+  assert.ok(sessRes.body.browser_url.startsWith("https://demo.vercel.app/?session="));
+  assert.ok(sessRes.body.chrome_intent_url.includes("package=com.android.chrome"));
+  const chromeSessionToken = sessRes.body.session_token;
+
+  // Verify tampered session rejected
+  assert.equal(
+    verifyBrowserSessionToken(chromeSessionToken.slice(0, -4) + "AAAA", key).user,
+    null
+  );
+
+  // /api/status works in Chrome with ONLY sessionToken (no initData!)
+  const chromeSt = makeMockRes();
+  await statusHandler(
+    { method: "POST", body: { sessionToken: chromeSessionToken } },
+    chromeSt
+  );
+  assert.equal(chromeSt.statusCode, 200);
+  assert.equal(chromeSt.body.auth_source, "browser");
+  assert.equal(chromeSt.body.user.id, 987654321);
+  assert.equal(chromeSt.body.balance, 12);
+  assert.equal(chromeSt.body.ads.enabled, true);
+
+  // /api/unlock works in Chrome with ONLY sessionToken (no initData!)
+  const chromeUnlock = makeMockRes();
+  await unlockHandler(
+    {
+      method: "POST",
+      headers: { host: "demo.vercel.app" },
+      body: { sessionToken: chromeSessionToken, request_id: "chrome_req_12345" },
+    },
+    chromeUnlock
+  );
+  assert.equal(chromeUnlock.statusCode, 200);
+  assert.ok(chromeUnlock.body.link.includes("/api/ad?id="));
+  console.log("   PASS: Chrome session handoff & browser-only auth verified!");
 
   // Unlock token creation + idempotent retry
   const unRes1 = makeMockRes();
@@ -227,13 +320,19 @@ try {
   assert.ok(adRes.body.includes('"/sw.js"'), "Non-admin ad page must register /sw.js");
 
   // Admin gating tests: ADMIN_IDS env var, admins/<uid> node, and users/<uid>.is_admin
-  console.log("6) Testing strict admin ad-free gating...");
+  console.log("7) Testing strict admin ad-free gating (Telegram & Chrome)...");
   process.env.ADMIN_IDS = "987654321";
   const adminStEnv = makeMockRes();
   await statusHandler({ method: "POST", body: { initData: validInitData } }, adminStEnv);
   assert.equal(adminStEnv.body.is_admin, true);
   assert.equal(adminStEnv.body.ads.enabled, false);
   assert.equal(adminStEnv.body.ads.tag_src, undefined, "Admin response must not expose ad tag URL");
+
+  // Admin via Chrome sessionToken must also get zero ads!
+  const adminChromeSt = makeMockRes();
+  await statusHandler({ method: "POST", body: { sessionToken: chromeSessionToken } }, adminChromeSt);
+  assert.equal(adminChromeSt.body.is_admin, true);
+  assert.equal(adminChromeSt.body.ads.enabled, false);
 
   const adminAdEnv = makeMockRes();
   await adHandler({ query: { id: unlockId } }, adminAdEnv);

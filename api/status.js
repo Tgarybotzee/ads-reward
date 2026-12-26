@@ -1,7 +1,11 @@
 // api/status.js
 // Returns user's verified balance, today's progress, streak, recent rewards, and pending token status
 
-import { verifyInitData, sanitizeId } from "./_lib/telegram.js";
+import {
+  resolveAuth,
+  parseRequestBody,
+  sanitizeId,
+} from "./_lib/telegram.js";
 import {
   fbGet,
   computeImpressionStats,
@@ -17,13 +21,19 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { initData, pending_unlock_id: rawPendingId } = req.body || {};
-  const user = verifyInitData(initData || "", process.env.BOT_TOKEN);
-  if (!user || !user.id) {
-    return res.status(401).json({ error: "Invalid initData" });
+  const body = parseRequestBody(req);
+  const { pending_unlock_id: rawPendingId } = body;
+  const auth = resolveAuth(body, process.env.BOT_TOKEN, process.env.MINIAPP_SECRET);
+  if (!auth.user || !auth.user.id) {
+    console.warn("status auth failed:", auth.source, auth.reason);
+    return res.status(401).json({
+      error: auth.source === "browser" ? "Session expired" : "Invalid initData",
+      reason: auth.reason,
+      hint: auth.hint,
+    });
   }
 
-  const uid = user.id;
+  const uid = auth.user.id;
   const pendingId = sanitizeId(rawPendingId);
 
   try {
@@ -63,6 +73,12 @@ export default async function handler(req, res) {
       pending_unlock_status: pendingUnlockStatus,
       is_admin: isAdmin,
       ads,
+      auth_source: auth.source,
+      user: {
+        id: uid,
+        first_name: auth.user.first_name || "",
+        username: auth.user.username || "",
+      },
       server_time: stats.now,
     });
   } catch (err) {
