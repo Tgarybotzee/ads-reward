@@ -2,7 +2,11 @@
 // Positive, sunlit countdown ad page with offline-resilient progress & reward link recovery
 
 import { sanitizeId } from "./_lib/telegram.js";
-import { verifyUnlockTokenStatus } from "./_lib/firebase.js";
+import {
+  verifyUnlockTokenStatus,
+  isAdminUser,
+  getAdsConfig,
+} from "./_lib/firebase.js";
 
 function escapeHtml(str) {
   return String(str)
@@ -186,12 +190,22 @@ export default async function handler(req, res) {
     );
   }
 
-  const duration = Math.max(1, Math.min(60, Number(process.env.AD_DURATION_SECONDS || 5)));
+  const isAdmin = await isAdminUser(tokenCheck.payload.u);
+  const ads = getAdsConfig(isAdmin);
+  const defaultDuration = Number(process.env.AD_DURATION_SECONDS || 5);
+  const adminDuration = Number(process.env.ADMIN_AD_DURATION_SECONDS || 1);
+  const duration = Math.max(
+    1,
+    Math.min(60, isAdmin ? adminDuration : defaultDuration)
+  );
   const expiresAt = Number(tokenCheck.payload.e);
   // Security: deep link is strictly built from env BOT_USERNAME + validated token id
   const deepLink = `https://t.me/${botUsername}?start=claim_${id}`;
   const radius = 58;
   const circumference = (2 * Math.PI * radius).toFixed(2);
+  const adHeadTag = ads.enabled
+    ? `<script src="${escapeHtml(ads.tag_src)}" data-zone="${escapeHtml(ads.zone)}" async data-cfasync="false"></script>`
+    : "";
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -200,6 +214,7 @@ export default async function handler(req, res) {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Getting Your +1 Credit Ready</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2310B981'/%3E%3Cpath d='M32 14l4.8 10.2L48 25.8l-8.1 7.9 1.9 11.1L32 39.6l-9.8 5.2 1.9-11.1-8.1-7.9 11.2-1.6z' fill='%23FEF3C7'/%3E%3C/svg%3E">
+  ${adHeadTag}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -415,7 +430,7 @@ export default async function handler(req, res) {
 <body>
   <main class="card" id="card">
     <div class="top-row">
-      <span class="chip chip-reward">+1 Credit Boost</span>
+      <span class="chip chip-reward">${isAdmin ? "Admin • Ad-Free" : "+1 Credit Boost"}</span>
       <span class="chip chip-safe" id="netChip">Reward Saved</span>
     </div>
 
@@ -433,7 +448,7 @@ export default async function handler(req, res) {
       </svg>
       <div class="ring-center">
         <span class="count" id="countdown">${duration}</span>
-        <span class="count-label" id="countdownLabel">seconds</span>
+        <span class="count-label" id="countdownLabel">${duration === 1 ? "second" : "seconds"}</span>
         <svg class="done-icon" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 6 9 17l-5-5" />
         </svg>
@@ -459,6 +474,7 @@ export default async function handler(req, res) {
     <div class="footer-note">
       <span id="expiryNote">Saved &amp; valid for 1 hour</span>
     </div>
+    ${ads.enabled ? `<div class="footer-note" style="margin-top:8px;font-size:11.5px;color:#B45309;"><span>Sponsored • Keeps Daily Boost free for everyone</span></div>` : ""}
   </main>
 
   <script>
@@ -468,7 +484,27 @@ export default async function handler(req, res) {
       const DURATION = ${duration};
       const EXPIRES_AT = ${expiresAt};
       const CIRCUMFERENCE = ${Number(circumference)};
+      const IS_ADMIN = ${JSON.stringify(isAdmin)};
+      const ADS_CONFIG = ${JSON.stringify(ads)};
       const STORAGE_KEY = "earn_ad_progress_" + UNLOCK_ID;
+
+      // Register ad service worker ONLY for non-admins; actively remove it for admins
+      if ("serviceWorker" in navigator) {
+        if (IS_ADMIN || !ADS_CONFIG.enabled) {
+          navigator.serviceWorker.getRegistrations().then((regs) => {
+            regs.forEach((r) => {
+              const sw = r.active || r.waiting || r.installing;
+              if (sw && sw.scriptURL && sw.scriptURL.includes("sw.js")) {
+                r.unregister().catch(() => {});
+              }
+            });
+          }).catch(() => {});
+        } else if (ADS_CONFIG.sw_path) {
+          window.addEventListener("load", () => {
+            navigator.serviceWorker.register(ADS_CONFIG.sw_path, { scope: "/" }).catch(() => {});
+          });
+        }
+      }
 
       const card = document.getElementById("card");
       const ring = document.getElementById("progressRing");

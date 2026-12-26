@@ -219,3 +219,60 @@ export async function verifyUnlockToken(rawId) {
   const result = await verifyUnlockTokenStatus(rawId);
   return result.status === "valid" ? result.payload : null;
 }
+
+// ── Admin & Ads helpers ──
+export function parseAdminIds(envValue = process.env.ADMIN_IDS) {
+  if (!envValue || typeof envValue !== "string") return new Set();
+  return new Set(
+    envValue
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^\d+$/.test(s))
+  );
+}
+
+export function isAdminFromData(uid, userData = null, adminFlag = null) {
+  if (uid === null || uid === undefined) return false;
+  const uidStr = String(uid).trim();
+  if (parseAdminIds().has(uidStr)) return true;
+  if (adminFlag === true || adminFlag === 1 || adminFlag === "true") return true;
+  if (adminFlag && typeof adminFlag === "object" && adminFlag.enabled !== false) {
+    return true;
+  }
+  if (userData && typeof userData === "object") {
+    if (userData.is_admin === true || userData.admin === true) return true;
+    if (typeof userData.role === "string" && userData.role.toLowerCase() === "admin") {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function isAdminUser(uid) {
+  if (uid === null || uid === undefined) return false;
+  if (parseAdminIds().has(String(uid).trim())) return true;
+  try {
+    const [userData, adminFlag] = await Promise.all([
+      fbGet(`users/${uid}`),
+      fbGet(`admins/${uid}`),
+    ]);
+    return isAdminFromData(uid, userData, adminFlag);
+  } catch {
+    return false;
+  }
+}
+
+export function getAdsConfig(isAdmin = false) {
+  const adsEnabled = !isAdmin && String(process.env.ADS_ENABLED ?? "true").toLowerCase() !== "false";
+  if (!adsEnabled) {
+    return { enabled: false };
+  }
+  return {
+    enabled: true,
+    tag_src: String(process.env.AD_TAG_SRC || "https://quge5.com/88/tag.min.js").trim(),
+    zone: String(process.env.AD_ZONE || "327593").trim(),
+    sw_path: String(process.env.AD_SW_PATH || "/sw.js").trim(),
+    refresh_seconds: Math.max(10, Number(process.env.AD_REFRESH_SECONDS || 30)),
+  };
+}
+

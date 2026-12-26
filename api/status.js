@@ -6,6 +6,8 @@ import {
   fbGet,
   computeImpressionStats,
   verifyUnlockTokenStatus,
+  isAdminFromData,
+  getAdsConfig,
 } from "./_lib/firebase.js";
 
 export default async function handler(req, res) {
@@ -25,14 +27,17 @@ export default async function handler(req, res) {
   const pendingId = sanitizeId(rawPendingId);
 
   try {
-    const [userData, impressions, pendingResult] = await Promise.all([
+    const [userData, impressions, adminFlag, pendingResult] = await Promise.all([
       fbGet(`users/${uid}`),
       fbGet(`impressions/${uid}`),
+      fbGet(`admins/${uid}`).catch(() => null),
       pendingId ? verifyUnlockTokenStatus(pendingId) : Promise.resolve(null),
     ]);
 
     const balance = Number((userData && userData.credits) || 0);
     const stats = computeImpressionStats(impressions);
+    const isAdmin = isAdminFromData(uid, userData, adminFlag);
+    const ads = getAdsConfig(isAdmin);
 
     let pendingUnlockStatus = null;
     if (pendingResult) {
@@ -56,6 +61,8 @@ export default async function handler(req, res) {
       total_earned: stats.totalEarned,
       recent_activity: stats.recentActivity,
       pending_unlock_status: pendingUnlockStatus,
+      is_admin: isAdmin,
+      ads,
       server_time: stats.now,
     });
   } catch (err) {

@@ -6,6 +6,8 @@ import {
   fbGet,
   computeImpressionStats,
   createUnlockToken,
+  isAdminFromData,
+  getAdsConfig,
 } from "./_lib/firebase.js";
 
 export default async function handler(req, res) {
@@ -24,13 +26,16 @@ export default async function handler(req, res) {
   const uid = user.id;
 
   try {
-    const [userData, impressions] = await Promise.all([
+    const [userData, impressions, adminFlag] = await Promise.all([
       fbGet(`users/${uid}`),
       fbGet(`impressions/${uid}`),
+      fbGet(`admins/${uid}`).catch(() => null),
     ]);
 
     const stats = computeImpressionStats(impressions);
     const balance = Number((userData && userData.credits) || 0);
+    const isAdmin = isAdminFromData(uid, userData, adminFlag);
+    const ads = getAdsConfig(isAdmin);
 
     // Enforce 24h cap BEFORE creating a token
     if (stats.todayCount >= stats.maxCredits) {
@@ -41,6 +46,8 @@ export default async function handler(req, res) {
         today_count: stats.todayCount,
         balance,
         next_reset_at: stats.nextResetAt,
+        is_admin: isAdmin,
+        ads,
         server_time: stats.now,
       });
     }
@@ -63,6 +70,8 @@ export default async function handler(req, res) {
       balance,
       today_count: stats.todayCount,
       max_credits: stats.maxCredits,
+      is_admin: isAdmin,
+      ads,
       server_time: stats.now,
     });
   } catch (err) {

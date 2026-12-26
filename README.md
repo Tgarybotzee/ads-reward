@@ -11,6 +11,10 @@ A bright, positive, offline-resilient Telegram Mini App backed by **Vercel Serve
   - **Recoverable pending rewards**: If internet drops after opening a link, a *Saved Reward Waiting* card lets the user re-open or copy their claim link until claimed or expired.
   - **Offline queue & auto-retry**: Tapping Unlock while offline saves the boost and automatically resumes when connectivity returns, with exponential backoff on sync retries.
   - **Resilient Ad Page (`/api/ad?id=...`)**: SVG countdown ring saves progress in `localStorage`, detects offline drops, shows a *Copy Saved Claim Link* fallback, and redirects cleanly once back online.
+- **Admin-Gated Ads & Service Worker**:
+  - Integrates the Monetag/quge5 tag (`https://quge5.com/88/tag.min.js`, `data-zone="327593"`) and root service worker (`public/sw.js` served at `/sw.js`).
+  - Loads ads strictly **after** server verification confirms the user is not an admin — refreshes safely on load, tab return, unlock click, and optional *Show Ad* sponsor card.
+  - **Admins see zero ads**: set `ADMIN_IDS` in Vercel env (comma-separated Telegram user IDs) OR mark users via Firebase (`admins/<uid>: true`, `users/<uid>/is_admin: true`, or `users/<uid>/role: "admin"`). Admins never receive ad scripts, see an **Admin • Ad-Free** badge, get a 1s countdown, and any previously registered `/sw.js` is automatically unregistered.
 - **Zero npm dependencies**: Uses Node's built-in `crypto` for timing-safe Fernet & Telegram `initData` HMAC verification.
 
 ## Structure
@@ -22,13 +26,14 @@ vercel-miniapp/
 ├── api/
 │   ├── _lib/
 │   │   ├── fernet.js     # Python cryptography.fernet compatible (padded URL-safe base64)
-│   │   ├── firebase.js   # Shared RTDB REST helpers, streak calc, idempotent unlock tokens
+│   │   ├── firebase.js   # Shared RTDB REST helpers, streak calc, admin & ad config
 │   │   └── telegram.js   # Timing-safe initData HMAC verification + ID sanitization
 │   ├── status.js         # POST /api/status
 │   ├── unlock.js         # POST /api/unlock
 │   └── ad.js             # GET  /api/ad?id=... (and /u/:id via vercel.json rewrite)
 └── public/
-    └── index.html        # Mini App UI
+    ├── index.html        # Mini App UI
+    └── sw.js             # Ad network service worker (registered for non-admins only)
 ```
 
 ## Deploy to Vercel
@@ -43,9 +48,10 @@ vercel-miniapp/
    - `BOT_USERNAME` (without `@`)
    - `BOT_FIREBASE_URL` (e.g. `https://your-project-default-rtdb.firebaseio.com`)
    - `MINIAPP_SECRET` (exact Fernet key printed by your Python bot startup log)
-   - `AD_DURATION_SECONDS` (default `5`)
-   - `UNLOCK_TTL_SECONDS` (default `3600`)
-   - `MAX_CREDITS_PER_DAY` (default `5`)
+   - `ADMIN_IDS` (comma-separated Telegram user IDs who should get zero ads)
+   - `AD_DURATION_SECONDS` (default `5`), `ADMIN_AD_DURATION_SECONDS` (default `1`)
+   - `UNLOCK_TTL_SECONDS` (default `3600`), `MAX_CREDITS_PER_DAY` (default `5`)
+   - `ADS_ENABLED` (`true`), `AD_TAG_SRC`, `AD_ZONE` (`327593`), `AD_SW_PATH` (`/sw.js`), `AD_REFRESH_SECONDS` (`30`)
 4. Redeploy after adding environment variables.
 5. Configure the Mini App URL in your bot and `@BotFather` Menu Button.
 

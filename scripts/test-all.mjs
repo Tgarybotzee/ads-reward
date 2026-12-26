@@ -173,6 +173,11 @@ try {
   assert.equal(stRes.statusCode, 200);
   assert.equal(stRes.body.balance, 12);
   assert.equal(stRes.body.today_count, 1);
+  assert.equal(stRes.body.is_admin, false);
+  assert.equal(stRes.body.ads.enabled, true);
+  assert.equal(stRes.body.ads.tag_src, "https://quge5.com/88/tag.min.js");
+  assert.equal(stRes.body.ads.zone, "327593");
+  assert.equal(stRes.body.ads.sw_path, "/sw.js");
 
   // Unlock token creation + idempotent retry
   const unRes1 = makeMockRes();
@@ -210,11 +215,54 @@ try {
   );
   assert.equal(pendRes.body.pending_unlock_status, "valid");
 
-  // Ad page valid
+  // Ad page valid (non-admin MUST receive exact ad script & sw_path)
   const adRes = makeMockRes();
   await adHandler({ query: { id: unlockId } }, adRes);
   assert.equal(adRes.statusCode, 200);
   assert.ok(adRes.body.includes(`https://t.me/TestBoostBot?start=claim_${unlockId}`));
+  assert.ok(
+    adRes.body.includes('<script src="https://quge5.com/88/tag.min.js" data-zone="327593" async data-cfasync="false"></script>'),
+    "Non-admin ad page must include exact quge5 ad script"
+  );
+  assert.ok(adRes.body.includes('"/sw.js"'), "Non-admin ad page must register /sw.js");
+
+  // Admin gating tests: ADMIN_IDS env var, admins/<uid> node, and users/<uid>.is_admin
+  console.log("6) Testing strict admin ad-free gating...");
+  process.env.ADMIN_IDS = "987654321";
+  const adminStEnv = makeMockRes();
+  await statusHandler({ method: "POST", body: { initData: validInitData } }, adminStEnv);
+  assert.equal(adminStEnv.body.is_admin, true);
+  assert.equal(adminStEnv.body.ads.enabled, false);
+  assert.equal(adminStEnv.body.ads.tag_src, undefined, "Admin response must not expose ad tag URL");
+
+  const adminAdEnv = makeMockRes();
+  await adHandler({ query: { id: unlockId } }, adminAdEnv);
+  assert.equal(adminAdEnv.statusCode, 200);
+  assert.ok(!adminAdEnv.body.includes("quge5.com/88/tag.min.js"), "Admin ad page must NEVER include ad script");
+  assert.ok(adminAdEnv.body.includes("Admin • Ad-Free"), "Admin ad page should show Ad-Free badge");
+
+  // Reset env and test Firebase admins/<uid>
+  delete process.env.ADMIN_IDS;
+  db.admins = { 987654321: true };
+  const adminStNode = makeMockRes();
+  await statusHandler({ method: "POST", body: { initData: validInitData } }, adminStNode);
+  assert.equal(adminStNode.body.is_admin, true);
+  assert.equal(adminStNode.body.ads.enabled, false);
+
+  // Test Firebase users/<uid>.role === 'admin'
+  delete db.admins;
+  db.users[987654321].role = "admin";
+  const adminStRole = makeMockRes();
+  await statusHandler({ method: "POST", body: { initData: validInitData } }, adminStRole);
+  assert.equal(adminStRole.body.is_admin, true);
+  assert.equal(adminStRole.body.ads.enabled, false);
+  delete db.users[987654321].role;
+
+  // Verify public/sw.js exists with exact uploaded zoneId
+  const fs = await import("node:fs");
+  const swContent = fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.ok(swContent.includes("12570374") && swContent.includes("3nbf4.com"), "public/sw.js must contain uploaded worker");
+  console.log("   PASS: Admin ad-free gating & public/sw.js verified!");
 
   // Mark claimed and verify status + ad page
   db.used_unlock_tokens[unlockId] = true;

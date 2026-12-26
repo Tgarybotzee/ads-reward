@@ -740,6 +740,119 @@
       to { transform: rotate(360deg); }
     }
 
+    /* ── Admin Badge & Non-Admin Sponsored Placements ── */
+    .mini-chip.admin {
+      background: #ECFDF5;
+      color: #047857;
+      border-color: rgba(16, 185, 129, 0.28);
+    }
+
+    .sponsor-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border);
+      box-shadow: 0 6px 18px -12px rgba(24, 39, 75, 0.12);
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .sponsor-strip.show {
+      display: flex;
+      animation: slideDown 0.25s ease;
+    }
+
+    .sponsor-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber-text);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+
+    .sponsor-card {
+      display: none;
+      background:
+        radial-gradient(240px 120px at 100% 0%, rgba(254, 243, 199, 0.72) 0%, transparent 72%),
+        #FFFFFF;
+      border: 1px solid rgba(245, 158, 11, 0.2);
+      border-radius: var(--radius-xl);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .sponsor-card.show {
+      display: block;
+      animation: slideDown 0.25s ease;
+    }
+
+    .sponsor-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sponsor-copy {
+      min-width: 0;
+    }
+
+    .sponsor-copy strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .sponsor-copy span {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .sponsor-btn {
+      appearance: none;
+      border: 1px solid rgba(217, 119, 6, 0.28);
+      background: var(--amber-soft);
+      color: var(--amber-text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 9px 13px;
+      border-radius: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s ease, background 0.2s ease;
+    }
+
+    .sponsor-btn:active { transform: scale(0.96); }
+    .sponsor-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .ad-slot {
+      margin-top: 8px;
+      min-height: 0;
+      overflow: hidden;
+      border-radius: 12px;
+    }
+
+    .ad-slot:empty {
+      display: none;
+    }
+
     @media (max-width: 360px) {
       .balance-value { font-size: 40px; }
       .recovery-actions { grid-template-columns: 1fr 1fr; }
@@ -825,6 +938,12 @@
           </svg>
           <span>Score saved</span>
         </span>
+        <span class="mini-chip admin" id="adminChip" style="display: none;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01L12 2z"/>
+          </svg>
+          <span>Admin • Ad-Free</span>
+        </span>
       </div>
 
       <div class="goal-section">
@@ -838,6 +957,12 @@
         <p class="goal-cheer" id="goalCheer">Unlock your first free credit whenever you're ready!</p>
       </div>
     </section>
+
+    <!-- Non-Admin Sponsored Support Strip -->
+    <aside class="sponsor-strip" id="sponsorStrip" aria-label="Sponsored notice">
+      <span class="sponsor-pill">Sponsored</span>
+      <span>Ads keep Daily Boost 100% free for everyone</span>
+    </aside>
 
     <!-- Recoverable Pending Reward Card (survives internet drops & reloads) -->
     <section class="recovery-card" id="recoveryCard" aria-live="polite">
@@ -877,6 +1002,18 @@
       </div>
 
       <div class="inline-feedback" id="feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <!-- Non-Admin Sponsor Boost Card (hidden completely for admins) -->
+    <section class="sponsor-card" id="sponsorCard" aria-label="Sponsor boost">
+      <div class="sponsor-row">
+        <div class="sponsor-copy">
+          <strong>Support Free Credits</strong>
+          <span>Tap to load a quick sponsor ad — keeps Daily Boost free!</span>
+        </div>
+        <button class="sponsor-btn" id="sponsorRefreshBtn" type="button">Show Ad</button>
+      </div>
+      <div class="ad-slot" id="adSlotTop"></div>
     </section>
 
     <!-- How It Works / Recent Rewards -->
@@ -973,6 +1110,11 @@
         activityList: document.getElementById("activityList"),
         lastSyncLabel: document.getElementById("lastSyncLabel"),
         storageBadge: document.getElementById("storageBadge"),
+        adminChip: document.getElementById("adminChip"),
+        sponsorStrip: document.getElementById("sponsorStrip"),
+        sponsorCard: document.getElementById("sponsorCard"),
+        sponsorRefreshBtn: document.getElementById("sponsorRefreshBtn"),
+        adSlotTop: document.getElementById("adSlotTop"),
         canvas: document.getElementById("confettiCanvas"),
       };
 
@@ -991,6 +1133,7 @@
         lastSyncedAt: 0,
         serverOffsetSec: 0,        // server_time - client_time to avoid clock skew
         celebratedDate: "",
+        isAdmin: false,
       };
 
       let state = loadLocalState();
@@ -1000,6 +1143,92 @@
       let retryTimer = null;
       let retryAttempt = 0;
       let displayedBalance = state.balance;
+
+      // ── Admin-Gated Ad Manager (loads quge5 tag + /sw.js ONLY for non-admins!) ──
+      let adsPolicyVerified = false;
+      let adsConfig = { enabled: false };
+      let swRegistered = false;
+      let lastAdLoadedAt = 0;
+
+      function unregisterAdServiceWorker() {
+        if (!("serviceWorker" in navigator)) return;
+        try {
+          navigator.serviceWorker.getRegistrations().then((regs) => {
+            regs.forEach((r) => {
+              const sw = r.active || r.waiting || r.installing;
+              if (sw && sw.scriptURL && sw.scriptURL.includes("sw.js")) {
+                r.unregister().catch(() => {});
+              }
+            });
+          }).catch(() => {});
+        } catch (e) {}
+      }
+
+      function removeAdScripts() {
+        try {
+          document.querySelectorAll('script[data-daily-boost-ad="1"]').forEach((s) => s.remove());
+        } catch (e) {}
+      }
+
+      function registerAdServiceWorker(swPath) {
+        if (swRegistered || !("serviceWorker" in navigator) || !swPath) return;
+        if (!hasLiveTelegram) return; // avoid noisy SW installs in desktop preview
+        swRegistered = true;
+        try {
+          navigator.serviceWorker.register(swPath, { scope: "/" }).catch(() => {
+            swRegistered = false;
+          });
+        } catch (e) {
+          swRegistered = false;
+        }
+      }
+
+      function loadAdTag(force = false) {
+        if (!adsPolicyVerified || state.isAdmin || !adsConfig || !adsConfig.enabled) return false;
+        if (navigator.onLine === false) return false;
+        const minGapMs = force
+          ? 10 * 1000
+          : Math.max(15, Number(adsConfig.refresh_seconds || 30)) * 1000;
+        if (Date.now() - lastAdLoadedAt < minGapMs) return false;
+        lastAdLoadedAt = Date.now();
+
+        try {
+          // Remove previous injected tag before inserting fresh impression
+          removeAdScripts();
+          const s = document.createElement("script");
+          s.src = adsConfig.tag_src || "https://quge5.com/88/tag.min.js";
+          s.setAttribute("data-zone", String(adsConfig.zone || "327593"));
+          s.async = true;
+          s.setAttribute("data-cfasync", "false");
+          s.setAttribute("data-daily-boost-ad", "1");
+          document.head.appendChild(s);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function applyAdsPolicy(isAdmin, serverAds) {
+        adsPolicyVerified = true;
+        state.isAdmin = Boolean(isAdmin);
+
+        if (state.isAdmin || !serverAds || !serverAds.enabled) {
+          adsConfig = { enabled: false };
+          removeAdScripts();
+          unregisterAdServiceWorker();
+          el.sponsorStrip.classList.remove("show");
+          el.sponsorCard.classList.remove("show");
+          el.adminChip.style.display = state.isAdmin ? "inline-flex" : "none";
+          return;
+        }
+
+        adsConfig = serverAds;
+        el.adminChip.style.display = "none";
+        el.sponsorStrip.classList.add("show");
+        el.sponsorCard.classList.add("show");
+        registerAdServiceWorker(adsConfig.sw_path || "/sw.js");
+        loadAdTag(false);
+      }
 
       // ── Safe Haptics ──
       function haptic(type, style) {
@@ -1447,6 +1676,7 @@
             state.recentActivity = data.recent_activity;
           }
           state.lastSyncedAt = Date.now();
+          applyAdsPolicy(data.is_admin, data.ads);
 
           // Check whether a previously opened reward link was claimed!
           if (data.pending_unlock_status === "claimed") {
@@ -1619,7 +1849,14 @@
           if (typeof data.balance === "number") state.balance = data.balance;
           if (typeof data.today_count === "number") state.todayCount = data.today_count;
           state.lastSyncedAt = Date.now();
+          if (typeof data.is_admin === "boolean" && data.ads) {
+            applyAdsPolicy(data.is_admin, data.ads);
+          }
           saveLocalState();
+
+          if (!state.isAdmin) {
+            loadAdTag(true);
+          }
 
           haptic("notify", "success");
           openExternalLink(data.link);
@@ -1679,6 +1916,24 @@
         render();
       });
 
+      el.sponsorRefreshBtn.addEventListener("click", () => {
+        haptic("impact", "light");
+        if (state.isAdmin) return;
+        const fired = loadAdTag(true);
+        el.sponsorRefreshBtn.disabled = true;
+        el.sponsorRefreshBtn.textContent = fired ? "Loaded!" : "Cooling down";
+        showFeedback(
+          fired
+            ? "Sponsor ad loaded — thanks for keeping Daily Boost free!"
+            : "You just loaded a sponsor boost — try again in a few seconds!",
+          "ok"
+        );
+        setTimeout(() => {
+          el.sponsorRefreshBtn.disabled = false;
+          el.sponsorRefreshBtn.textContent = "Show Ad";
+        }, 4000);
+      });
+
       window.addEventListener("online", () => {
         isOnline = true;
         retryAttempt = 0;
@@ -1696,6 +1951,9 @@
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && navigator.onLine !== false) {
           refreshStatus(false);
+          if (adsPolicyVerified && !state.isAdmin) {
+            loadAdTag(false);
+          }
         }
       });
 
